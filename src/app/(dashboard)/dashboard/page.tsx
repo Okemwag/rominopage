@@ -16,7 +16,7 @@ const DashboardPage = () => {
             title: "Issues Resolved",
             value: 247,
             change: "+12.5%",
-            trend: "up",
+            trend: "up" as const,
             icon: CheckCircleIcon,
             description: "Autonomous resolutions this week"
         },
@@ -24,7 +24,7 @@ const DashboardPage = () => {
             title: "Active Users",
             value: 8429,
             change: "+8.2%",
-            trend: "up",
+            trend: "up" as const,
             icon: UsersIcon,
             description: "Users monitored in real-time"
         },
@@ -33,7 +33,7 @@ const DashboardPage = () => {
             value: 94.2,
             suffix: "%",
             change: "+2.4%",
-            trend: "up",
+            trend: "up" as const,
             icon: ActivityIcon,
             description: "Zero-effort resolution rate"
         },
@@ -42,7 +42,7 @@ const DashboardPage = () => {
             value: 2.3,
             suffix: "s",
             change: "-0.8s",
-            trend: "down",
+            trend: "down" as const,
             icon: ZapIcon,
             description: "Predictive action speed"
         }
