@@ -14,37 +14,37 @@ export const PLANS: PLAN[] = [
     {
         id: "standard",
         title: "Standard",
-        desc: "Perfect for solopreneurs and small teams looking to automate their content creation and social media with AI tools.",
+        desc: "For teams ready to move beyond reactive support and start predicting customer needs.",
         monthlyPrice: 29,
         annuallyPrice: 306,
-        buttonText: "Upgrade to Standard",
+        buttonText: "Start with Standard",
         features: [
-            "AI content (1,000 words/mo)",
-            "3 social media channels",
-            "Basic post scheduling",
-            "Content calendar",
-            "Basic analytics dashboard",
-            "2 team members",
+            "Behavioral signal detection",
+            "Up to 5,000 user sessions/mo",
+            "Basic autonomous resolution",
+            "Issue prediction dashboard",
+            "Explainable AI actions",
+            "5 team members",
             "Email support"
         ],
         link: "#"
     },
     {
         id: "mastermind",
-        title: "Mastermind",
-        desc: "Ideal for growing businesses and agencies who need advanced AI capabilities and automation to scale their marketing.",
+        title: "Pro",
+        desc: "For businesses scaling zero-effort experiences with advanced predictive capabilities.",
         monthlyPrice: 79,
         annuallyPrice: 834,
         badge: "Most Popular",
-        buttonText: "Upgrade to Mastermind",
+        buttonText: "Upgrade to Pro",
         features: [
-            "AI content (10,000 words/mo)",
-            "Advanced AI copywriting",
-            "Multi-language content generation",
-            "Custom brand voice training",
-            "Custom workflow automation",
-            "Priority 24/7 support",
-            "Up to 10 team members"
+            "Unlimited user sessions",
+            "Advanced behavioral inference",
+            "End-to-end autonomous resolution",
+            "Custom constraint modeling",
+            "Real-time adaptation engine",
+            "Priority support",
+            "Up to 25 team members"
         ],
         link: "#"
     },
@@ -73,13 +73,13 @@ export const PLANS: PLAN[] = [
 export const PLANS_FAQ = [
     {
         id: 1,
-        question: "How does the AI content generation work?",
-        answer: "Our AI generates high-quality marketing content across various formats including social media posts, email campaigns, and blog articles, while maintaining your brand voice."
+        question: "How does predictive resolution work?",
+        answer: "Our AI agents continuously observe user behavior patterns—hesitation, repetition, delays—and autonomously resolve issues before customers need to complain or contact support."
     },
     {
         id: 2,
-        question: "Can I manage multiple brands or clients?",
-        answer: "Yes! The Scale Pro plan supports up to 5 brands, while Enterprise offers unlimited brand management capabilities."
+        question: "What makes this different from traditional support?",
+        answer: "Instead of waiting for tickets or surveys, we infer satisfaction from behavior and act proactively. The best experience is invisible—issues are resolved before they become visible to customers."
     },
     {
         id: 3,
@@ -88,18 +88,18 @@ export const PLANS_FAQ = [
     },
     {
         id: 4,
-        question: "Do you offer special pricing for contractors?",
-        answer: "Yes, we offer special rates for independent contractors and small construction firms. Contact our sales team for more information."
+        question: "How do you ensure AI actions are trustworthy?",
+        answer: "Every autonomous action is explicit, explainable, and reversible. We optimize for transparency and control, not just speed. You maintain full visibility into what the system does and why."
     },
     {
         id: 5,
-        question: "How does the BIM integration work?",
-        answer: "Our Enterprise plan includes full BIM integration, allowing you to view and manage 3D models, coordinate with team members, and track changes in real-time."
+        question: "Can this replace our entire support team?",
+        answer: "Our goal is to remove the need for coordination, not people. AI agents handle predictable issues autonomously, freeing your team to focus on complex, high-value interactions that require human judgment."
     },
     {
         id: 6,
         question: "What kind of support do you provide?",
-        answer: "We offer email support for Starter plans, priority support for Professional plans, and 24/7 dedicated support with a personal account manager for Enterprise plans."
+        answer: "We offer email support for Standard plans, priority support for Pro plans, and 24/7 dedicated support with a personal account manager for Enterprise plans."
     },
     {
         id: 7,
@@ -108,8 +108,8 @@ export const PLANS_FAQ = [
     },
     {
         id: 8,
-        question: "Is mobile access available?",
-        answer: "Yes, all plans include access to our mobile app for iOS and Android, allowing you to manage projects on the go."
+        question: "How quickly can we see results?",
+        answer: "Most teams see a reduction in support tickets within the first week as the system learns behavioral patterns. Full autonomous resolution capabilities typically mature within 30 days."
     },
     {
         id: 9,
@@ -121,73 +121,73 @@ export const PLANS_FAQ = [
 export const PLANS_TABLE = [
     {
         id: 1,
-        title: 'Growth Starter',
+        title: 'Standard',
         priceMonthly: '$29',
         priceYearly: "$290",
         buttonText: 'Start free trial',
         usage: {
-            members: '2 members',
-            contentGeneration: '1,000 words/mo',
-            socialChannels: '3 channels',
-            brands: '1 brand',
+            members: '5 members',
+            contentGeneration: '5,000 sessions/mo',
+            socialChannels: 'Basic resolution',
+            brands: '1 workspace',
         },
         features: [
-            'Basic AI content generation',
-            'Social media scheduling',
-            'Content calendar',
-            'Basic analytics',
-            'Email marketing templates',
-            'Basic automation',
+            'Behavioral signal detection',
+            'Issue prediction dashboard',
+            'Basic autonomous actions',
+            'Explainable AI decisions',
+            'Action reversibility',
+            'Email support',
             'Mobile app access',
             'Community support',
         ],
     },
     {
         id: 2,
-        title: 'Scale Pro',
+        title: 'Pro',
         priceMonthly: '$79',
         priceYearly: "$790",
-        buttonText: 'Scale now',
+        buttonText: 'Upgrade to Pro',
         usage: {
-            members: '5 members',
-            contentGeneration: '10,000 words/mo',
-            socialChannels: 'All platforms',
-            brands: '5 brands',
+            members: '25 members',
+            contentGeneration: 'Unlimited sessions',
+            socialChannels: 'Advanced resolution',
+            brands: '5 workspaces',
         },
         features: [
-            'Advanced AI content generation',
-            'Custom AI training',
-            'Advanced automation',
-            'Campaign tracking',
-            'Performance analytics',
-            'A/B testing',
+            'Advanced behavioral inference',
+            'End-to-end autonomous resolution',
+            'Custom constraint modeling',
+            'Real-time adaptation',
             'Priority support',
             'API access',
-            'Advanced reporting',
+            'Advanced analytics',
+            'Custom workflows',
+            'Dedicated success manager',
         ],
     },
     {
         id: 3,
-        title: 'Enterprise AI',
+        title: 'Enterprise',
         priceMonthly: '$199',
         priceYearly: "$1990",
         buttonText: 'Contact sales',
         usage: {
             members: 'Unlimited',
             contentGeneration: 'Unlimited',
-            socialChannels: 'Unlimited',
+            socialChannels: 'Custom AI models',
             brands: 'Unlimited',
         },
         features: [
-            'Custom AI solutions',
-            'Enterprise automation',
+            'Custom AI agent training',
             'Multi-brand management',
-            'Advanced security',
+            'Advanced security & compliance',
             'Custom integrations',
-            'Dedicated support',
-            'Custom training',
+            '24/7 dedicated support',
+            'Custom model training',
             'Enterprise analytics',
-            'Custom workflows',
+            'White-label options',
+            'SLA guarantees',
         ],
     },
 ];

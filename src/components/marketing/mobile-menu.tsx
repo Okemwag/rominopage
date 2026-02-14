@@ -28,8 +28,13 @@ const MobileMenu = () => {
                             {link.name}
                         </Link>
                     ))}
-                    <div className="pt-4 mt-4 border-t border-border">
-                        <Link href="#" className="w-full">
+                    <div className="pt-4 mt-4 border-t border-border space-y-3">
+                        <Link href="/login" className="w-full block">
+                            <Button className="w-full" variant="outline">
+                                Sign in
+                            </Button>
+                        </Link>
+                        <Link href="/signup" className="w-full block">
                             <Button className="w-full" variant="blue">
                                 Get Started
                             </Button>

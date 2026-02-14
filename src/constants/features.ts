@@ -8,32 +8,32 @@ import {
 
 export const FEATURES = [
     {
-        title: "Enhance User Experience",
-        description: "Efficiently manage user data and interactions with advanced AI tools",
+        title: "Predictive Resolution",
+        description: "AI agents detect and resolve issues before customers notice them",
         icon: WandSparklesIcon,
         image: "/images/feature-two.svg",
     },
     {
-        title: "Comprehensive Insights",
-        description: "Gain deep insights into your audience and campaign performance",
+        title: "Behavioral Intelligence",
+        description: "Infer satisfaction from hesitation, repetition, and user behavior patterns",
         icon: ChartColumnBigIcon,
         image: "/images/feature-one.svg",
     },
     {
-        title: "Data Management",
-        description: "Manage your data with ease and efficiency",
+        title: "Autonomous Actions",
+        description: "End-to-end issue resolution without human escalation or coordination",
         icon: DatabaseIcon,
         image: "/images/feature-three.svg",
     },
     {
-        title: "Real-Time Analytics",
-        description: "Track and analyze your marketing performance in real-time",
+        title: "Zero-Effort Experience",
+        description: "Remove cognitive load while maintaining transparency and control",
         icon: TrendingUpIcon,
         image: "/images/feature-four.svg",
     },
     {
-        title: "Dynamic Optimization",
-        description: "AI-powered optimization for smarter marketing",
+        title: "Continuous Understanding",
+        description: "Real-time adaptation to individual constraints and context",
         icon: ZapIcon,
         image: "/images/feature-five.svg",
     }

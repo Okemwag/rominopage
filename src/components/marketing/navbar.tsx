@@ -14,7 +14,7 @@ const Navbar = () => {
                         <Link href="/" className="flex items-center gap-2">
                             <Icons.icon className="w-6" />
                             <span className="text-xl font-semibold hidden lg:block">
-                                Vetra
+                                Romino
                             </span>
                         </Link>
                     </div>
@@ -32,7 +32,12 @@ const Navbar = () => {
                     </div>
 
                     <div className="flex items-center gap-4">
-                        <Link href="#" className="hidden lg:block">
+                        <Link href="/login" className="hidden lg:block">
+                            <Button variant="ghost">
+                                Sign in
+                            </Button>
+                        </Link>
+                        <Link href="/signup" className="hidden lg:block">
                             <Button variant="blue">
                                 Get Started
                             </Button>

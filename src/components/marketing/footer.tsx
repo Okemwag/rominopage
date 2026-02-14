@@ -11,11 +11,11 @@ const Footer = () => {
                         <div className="flex items-center gap-2">
                             <Icons.icon className="w-auto h-5" />
                             <span className="text-base md:text-lg font-medium text-foreground">
-                                Vetra
+                                Romino
                             </span>
                         </div>
                         <p className="text-muted-foreground mt-4 text-sm text-start">
-                            AI-powered platform that transforms your marketing workflow in seconds.
+                            AI agents that predict and resolve customer issues before they complain.
                         </p>
                     </div>
                 </Container>
@@ -39,12 +39,12 @@ const Footer = () => {
                                 </li>
                                 <li className="mt-2">
                                     <Link href="#" className="link hover:text-foreground transition-all duration-300">
-                                        Testimonials
+                                        Case Studies
                                     </Link>
                                 </li>
                                 <li className="mt-2">
                                     <Link href="#" className="link hover:text-foreground transition-all duration-300">
-                                        Supported Languages
+                                        Integrations
                                     </Link>
                                 </li>
                             </ul>
@@ -57,17 +57,17 @@ const Footer = () => {
                                 <ul className="mt-4 text-sm text-muted-foreground space-y-4">
                                     <li>
                                         <Link href="#" className="link hover:text-foreground transition-all duration-300">
-                                            Content Creators
+                                            Customer Success
                                         </Link>
                                     </li>
                                     <li className="mt-2">
                                         <Link href="#" className="link hover:text-foreground transition-all duration-300">
-                                            Businesses
+                                            Support Teams
                                         </Link>
                                     </li>
                                     <li className="mt-2">
                                         <Link href="#" className="link hover:text-foreground transition-all duration-300">
-                                            Education
+                                            Product Teams
                                         </Link>
                                     </li>
                                     <li className="mt-2">
@@ -92,7 +92,7 @@ const Footer = () => {
                                 </li>
                                 <li className="mt-2">
                                     <Link href="#" className="link hover:text-foreground transition-all duration-300">
-                                        Translation Guides
+                                        Documentation
                                     </Link>
                                 </li>
                                 <li className="mt-2">
@@ -133,7 +133,7 @@ const Footer = () => {
             <Container delay={0.5} className="w-full relative mt-12 lg:mt-20">
                 <div className="mt-8 md:flex md:items-center justify-center footer w-full">
                     <p className="text-sm text-muted-foreground mt-8 md:mt-0">
-                        &copy; {new Date().getFullYear()} Vetra. All rights reserved.
+                        &copy; {new Date().getFullYear()} Romino. All rights reserved.
                     </p>
                 </div>
             </Container>

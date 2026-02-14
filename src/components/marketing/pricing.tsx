@@ -9,6 +9,7 @@ import { CheckIcon } from "lucide-react";
 import { useState } from "react";
 import Container from "../global/container";
 import { Button } from "../ui/button";
+import Link from "next/link";
 
 type Plan = "monthly" | "annually";
 
@@ -30,7 +31,7 @@ const Pricing = () => {
                             Find the right plan that suits <br className="hidden lg:block" /> <span className="font-subheading italic">your needs</span>
                         </h2>
                         <p className="text-base md:text-lg text-center text-accent-foreground/80 mt-6">
-                            Transform your marketing with AI-powered automation. Create campaigns faster, generate better content, and make smarter decisions in minutes.
+                            Start predicting and resolving customer issues autonomously. Choose the plan that scales with your satisfaction goals.
                         </p>
                     </div>
                 </Container>
@@ -96,9 +97,11 @@ const Plan = ({ plan, billPlan }: { plan: PLAN, billPlan: Plan }) => {
                 </p>
             </div>
             <div className="flex flex-col items-start w-full px-4 py-2 md:px-8">
-                <Button size="lg" variant={plan.title === "Mastermind" ? "blue" : "white"} className="w-full">
-                    {plan.buttonText}
-                </Button>
+                <Link href="/signup" className="w-full">
+                    <Button size="lg" variant={plan.title === "Pro" ? "blue" : "white"} className="w-full">
+                        {plan.buttonText}
+                    </Button>
+                </Link>
                 <div className="h-8 overflow-hidden w-full mx-auto">
                     <AnimatePresence mode="wait">
                         <motion.span
