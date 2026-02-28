@@ -10,6 +10,9 @@ import {
     TrendingUpIcon,
     ZapIcon,
     FileTextIcon,
+    PlugIcon,
+    WorkflowIcon,
+    SendIcon,
     XIcon
 } from "lucide-react";
 import Link from "next/link";
@@ -26,6 +29,9 @@ const navigation = [
     { name: "Analytics", href: "/dashboard/analytics", icon: TrendingUpIcon },
     { name: "Reports", href: "/dashboard/reports", icon: FileTextIcon },
     { name: "Notifications", href: "/dashboard/notifications", icon: BellIcon },
+    { name: "Integrations", href: "/dashboard/integrations", icon: PlugIcon },
+    { name: "Playbooks", href: "/dashboard/playbooks", icon: WorkflowIcon },
+    { name: "Connectors", href: "/dashboard/connectors", icon: SendIcon },
     { name: "Settings", href: "/dashboard/settings", icon: SettingsIcon },
 ];
 

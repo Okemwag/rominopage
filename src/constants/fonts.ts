@@ -1,4 +1,3 @@
-import { Inter, DM_Sans, Instrument_Serif } from "next/font/google";
 import localFont from "next/font/local";
 
 export const heading = localFont({
@@ -32,13 +31,24 @@ export const heading = localFont({
     variable: '--font-heading'
 });
 
-export const base = Inter({
-    subsets: ["latin"],
+export const base = localFont({
+    src: [
+        {
+            path: "../../public/fonts/Satoshi-Variable.woff2",
+            weight: "300 900",
+            style: "normal",
+        },
+    ],
     variable: "--font-base",
 });
 
-export const subheading = Instrument_Serif({
-    subsets: ["latin"],
-    weight: ["400"],
+export const subheading = localFont({
+    src: [
+        {
+            path: "../../public/fonts/Satoshi-Regular.woff2",
+            weight: "400",
+            style: "normal",
+        },
+    ],
     variable: "--font-subheading",
 });

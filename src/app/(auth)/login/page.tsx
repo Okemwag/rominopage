@@ -3,17 +3,39 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuth } from "@/contexts/auth-context";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 export default function LoginPage() {
+    const router = useRouter();
+    const { login, isAuthenticated, isLoading } = useAuth();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [submitting, setSubmitting] = useState(false);
 
-    const handleSubmit = (e: React.FormEvent) => {
+    useEffect(() => {
+        if (!isLoading && isAuthenticated) {
+            router.replace("/dashboard");
+        }
+    }, [isAuthenticated, isLoading, router]);
+
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        // Handle login logic here
-        console.log("Login:", { email, password });
+
+        setSubmitting(true);
+
+        try {
+            await login(email, password);
+            toast.success("Signed in. Your command center is ready.");
+            router.push("/dashboard");
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Unable to sign in.");
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -60,8 +82,8 @@ export default function LoginPage() {
                         />
                     </div>
 
-                    <Button type="submit" className="w-full" size="lg">
-                        Sign in
+                    <Button type="submit" className="w-full" size="lg" disabled={submitting || isLoading}>
+                        {submitting ? "Signing in..." : "Sign in"}
                     </Button>
                 </form>
 

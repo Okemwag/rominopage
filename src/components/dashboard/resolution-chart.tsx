@@ -3,18 +3,12 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { motion } from "framer-motion";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-
-const data = [
-    { name: "Mon", resolutions: 32, predicted: 28 },
-    { name: "Tue", resolutions: 45, predicted: 38 },
-    { name: "Wed", resolutions: 38, predicted: 35 },
-    { name: "Thu", resolutions: 52, predicted: 48 },
-    { name: "Fri", resolutions: 48, predicted: 42 },
-    { name: "Sat", resolutions: 35, predicted: 30 },
-    { name: "Sun", resolutions: 47, predicted: 45 },
-];
+import { useRominoWorkspace } from "@/hooks/use-romino-workspace";
 
 const ResolutionChart = () => {
+    const { workspace } = useRominoWorkspace();
+    const data = workspace.dailyMetrics;
+
     return (
         <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -26,7 +20,7 @@ const ResolutionChart = () => {
                 <CardHeader>
                     <CardTitle>Resolution Activity</CardTitle>
                     <CardDescription>
-                        Autonomous resolutions vs predicted issues this week
+                        Predicted issues versus completed recoveries over the past week
                     </CardDescription>
                 </CardHeader>
                 <CardContent>

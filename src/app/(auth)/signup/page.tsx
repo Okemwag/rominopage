@@ -3,18 +3,40 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuth } from "@/contexts/auth-context";
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 export default function SignupPage() {
+    const router = useRouter();
+    const { signup, isAuthenticated, isLoading } = useAuth();
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [submitting, setSubmitting] = useState(false);
 
-    const handleSubmit = (e: React.FormEvent) => {
+    useEffect(() => {
+        if (!isLoading && isAuthenticated) {
+            router.replace("/dashboard");
+        }
+    }, [isAuthenticated, isLoading, router]);
+
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        // Handle signup logic here
-        console.log("Signup:", { name, email, password });
+
+        setSubmitting(true);
+
+        try {
+            await signup(name, email, password);
+            toast.success("Workspace created. You are signed in.");
+            router.push("/dashboard");
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Unable to create account.");
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -66,8 +88,8 @@ export default function SignupPage() {
                     </p>
                 </div>
 
-                <Button type="submit" className="w-full" size="lg">
-                    Create account
+                <Button type="submit" className="w-full" size="lg" disabled={submitting || isLoading}>
+                    {submitting ? "Creating account..." : "Create account"}
                 </Button>
             </form>
 

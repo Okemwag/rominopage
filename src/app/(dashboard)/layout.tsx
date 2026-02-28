@@ -3,13 +3,13 @@
 import { ReactNode } from "react";
 import DashboardSidebar from "@/components/dashboard/sidebar";
 import DashboardHeader from "@/components/dashboard/header";
-import { AuthProvider } from "@/contexts/auth-context";
 import { ProtectedRoute } from "@/components/auth/protected-route";
+import { RominoWorkspaceProvider } from "@/hooks/use-romino-workspace";
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
     return (
-        <AuthProvider>
-            <ProtectedRoute>
+        <ProtectedRoute>
+            <RominoWorkspaceProvider>
                 <div className="min-h-screen bg-background">
                     <DashboardSidebar />
                     <div className="lg:pl-64">
@@ -19,7 +19,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                         </main>
                     </div>
                 </div>
-            </ProtectedRoute>
-        </AuthProvider>
+            </RominoWorkspaceProvider>
+        </ProtectedRoute>
     );
 }

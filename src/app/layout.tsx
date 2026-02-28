@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { subheading } from "@/constants/fonts";
 import { StructuredData } from "@/components/seo/structured-data";
 import { GoogleAnalytics } from "@/components/seo/google-analytics";
+import { AppProviders } from "@/components/providers/app-providers";
 
 export const metadata = generateMetadata();
 
@@ -31,10 +32,12 @@ export default function RootLayout({
                     subheading.variable,
                 )}
             >
-                <GoogleAnalytics />
-                <StructuredData />
-                <Toaster richColors theme="dark" position="top-right" />
-                {children}
+                <AppProviders>
+                    <GoogleAnalytics />
+                    <StructuredData />
+                    <Toaster richColors theme="dark" position="top-right" />
+                    {children}
+                </AppProviders>
             </body>
         </html>
     );

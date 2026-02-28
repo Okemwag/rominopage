@@ -4,39 +4,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { motion } from "framer-motion";
 import { Progress } from "@/components/ui/progress";
 import { AlertCircleIcon, CheckCircleIcon, ClockIcon } from "lucide-react";
-
-const issues = [
-    {
-        type: "Hesitation",
-        count: 142,
-        resolved: 135,
-        status: "resolved",
-        color: "bg-green-500"
-    },
-    {
-        type: "Repetition",
-        count: 89,
-        resolved: 82,
-        status: "active",
-        color: "bg-blue-500"
-    },
-    {
-        type: "Reversal",
-        count: 56,
-        resolved: 54,
-        status: "resolved",
-        color: "bg-green-500"
-    },
-    {
-        type: "Delay",
-        count: 34,
-        resolved: 28,
-        status: "pending",
-        color: "bg-yellow-500"
-    }
-];
+import { useRominoWorkspace } from "@/hooks/use-romino-workspace";
+import { buildIssueBreakdown } from "@/lib/romino-state";
 
 const IssuesPredicted = () => {
+    const { workspace } = useRominoWorkspace();
+    const issues = buildIssueBreakdown(workspace);
+
     return (
         <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -48,7 +22,7 @@ const IssuesPredicted = () => {
                 <CardHeader>
                     <CardTitle>Issues Predicted</CardTitle>
                     <CardDescription>
-                        Behavioral signals detected and resolved
+                        Resolution progress by behavioral signal type
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">

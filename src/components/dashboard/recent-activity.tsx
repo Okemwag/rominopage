@@ -4,65 +4,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { motion } from "framer-motion";
 import { CheckCircleIcon, ZapIcon, AlertCircleIcon, TrendingUpIcon } from "lucide-react";
 import { cn } from "@/lib";
-
-const activities = [
-    {
-        id: 1,
-        type: "resolution",
-        message: "Auto-resolved hesitation in checkout flow",
-        user: "user_8429",
-        time: "2 minutes ago",
-        icon: CheckCircleIcon,
-        color: "text-green-500"
-    },
-    {
-        id: 2,
-        type: "prediction",
-        message: "Predicted potential issue in payment form",
-        user: "user_7821",
-        time: "5 minutes ago",
-        icon: AlertCircleIcon,
-        color: "text-yellow-500"
-    },
-    {
-        id: 3,
-        type: "resolution",
-        message: "Resolved repetition pattern in settings",
-        user: "user_9234",
-        time: "8 minutes ago",
-        icon: CheckCircleIcon,
-        color: "text-green-500"
-    },
-    {
-        id: 4,
-        type: "optimization",
-        message: "Satisfaction rate increased by 2.4%",
-        user: "system",
-        time: "12 minutes ago",
-        icon: TrendingUpIcon,
-        color: "text-blue-500"
-    },
-    {
-        id: 5,
-        type: "action",
-        message: "Autonomous action taken for user_6543",
-        user: "AI Agent",
-        time: "15 minutes ago",
-        icon: ZapIcon,
-        color: "text-purple-500"
-    },
-    {
-        id: 6,
-        type: "resolution",
-        message: "Resolved delay issue in dashboard load",
-        user: "user_5432",
-        time: "18 minutes ago",
-        icon: CheckCircleIcon,
-        color: "text-green-500"
-    }
-];
+import { useRominoWorkspace } from "@/hooks/use-romino-workspace";
 
 const RecentActivity = () => {
+    const { workspace } = useRominoWorkspace();
+
     return (
         <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -73,13 +19,29 @@ const RecentActivity = () => {
                 <CardHeader>
                     <CardTitle>Recent Activity</CardTitle>
                     <CardDescription>
-                        Latest autonomous actions and resolutions
+                        Latest autonomous decisions and operator interventions
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="space-y-4">
-                        {activities.map((activity, index) => {
-                            const Icon = activity.icon;
+                        {workspace.activities.slice(0, 6).map((activity) => {
+                            const Icon =
+                                activity.type === "resolution"
+                                    ? CheckCircleIcon
+                                    : activity.type === "prediction"
+                                    ? AlertCircleIcon
+                                    : activity.type === "optimization"
+                                    ? TrendingUpIcon
+                                    : ZapIcon;
+                            const color =
+                                activity.type === "resolution"
+                                    ? "text-green-500"
+                                    : activity.type === "prediction"
+                                    ? "text-yellow-500"
+                                    : activity.type === "optimization"
+                                    ? "text-blue-500"
+                                    : "text-purple-500";
+
                             return (
                                 <div
                                     key={activity.id}
@@ -92,7 +54,7 @@ const RecentActivity = () => {
                                         activity.type === "optimization" && "bg-blue-500/10",
                                         activity.type === "action" && "bg-purple-500/10"
                                     )}>
-                                        <Icon className={cn("h-4 w-4", activity.color)} />
+                                        <Icon className={cn("h-4 w-4", color)} />
                                     </div>
                                     <div className="flex-1 space-y-1">
                                         <p className="text-sm font-medium leading-none">

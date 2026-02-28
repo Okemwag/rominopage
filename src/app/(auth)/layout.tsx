@@ -11,6 +11,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                     <span className="text-2xl font-semibold">Romino</span>
                 </Link>
                 {children}
+                <div className="mt-6 rounded-lg border border-border/60 bg-muted/30 p-4 text-xs text-muted-foreground">
+                    Demo login: <span className="text-foreground">founder@romino.ai</span> / <span className="text-foreground">demo12345</span>
+                </div>
             </div>
         </div>
     );
