@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package romino.billing.v1;
+
+option go_package = "romino-backend/api/grpc/billingv1;billingv1";
+
+service BillingService {
+}
+

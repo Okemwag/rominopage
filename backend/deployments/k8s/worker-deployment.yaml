@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: romino-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: romino-worker
+  template:
+    metadata:
+      labels:
+        app: romino-worker
+    spec:
+      containers:
+        - name: worker
+          image: romino/worker:latest
+

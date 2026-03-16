@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package romino.events.v1;
+
+option go_package = "romino-backend/api/grpc/eventsv1;eventsv1";
+
+service EventsService {
+}
+

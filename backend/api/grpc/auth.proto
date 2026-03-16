@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package romino.auth.v1;
+
+option go_package = "romino-backend/api/grpc/authv1;authv1";
+
+service AuthService {
+  // Placeholder; real RPCs will be added as the domain is implemented.
+}
+

@@ -1,0 +1,3 @@
+env: development
+http_addr: ":8080"
+
