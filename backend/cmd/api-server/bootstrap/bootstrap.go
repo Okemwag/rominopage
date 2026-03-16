@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -67,13 +68,17 @@ func Run() {
 	tenantHandlers.NewTenantHTTPHandler(app, tenantSvc, authMiddleware)
 
 	// API key management (protected by session + RBAC).
-	apiKeySecret := "romino-api-key-secret" // TODO: load from config/secret manager
-	apiKeySvc := service.NewAPIKeyService(db, apiKeySecret)
-	handlers.NewAPIKeyHTTPHandler(app, apiKeySvc, authMiddleware)
+	apiKeySecret := cfg.APIKeySecret
+	var legacySecrets []string
+	if cfg.APIKeySecretLegacy != "" {
+		legacySecrets = strings.Split(cfg.APIKeySecretLegacy, ",")
+	}
+	apiKeySvc := service.NewAPIKeyService(db, apiKeySecret, legacySecrets)
+	handlers.NewAPIKeyHTTPHandler(app, apiKeySvc, authMiddleware, auditLogger)
 
 	// Session management routes
 	sessionSvc := service.NewSessionService(db)
-	handlers.NewSessionHTTPHandler(app, sessionSvc, authMiddleware)
+	handlers.NewSessionHTTPHandler(app, sessionSvc, authMiddleware, auditLogger)
 
 	go func() {
 		log.Printf("romino api-server listening on %s", cfg.HTTPAddr)

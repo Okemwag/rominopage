@@ -13,6 +13,7 @@ import (
 	"google.golang.org/api/idtoken"
 
 	"romino-backend/internal/identity/service"
+	"romino-backend/internal/security/audit"
 	redisrate "romino-backend/platform/redis"
 )
 
@@ -39,7 +40,7 @@ func newGoogleOAuthConfig() *oauth2.Config {
 }
 
 // RegisterGoogleOAuthRoutes wires Google OAuth start + callback routes.
-func RegisterGoogleOAuthRoutes(app *fiber.App, auth *service.AuthService, rl *redisrate.RateLimiter) {
+func RegisterGoogleOAuthRoutes(app *fiber.App, auth *service.AuthService, rl *redisrate.RateLimiter, logger *audit.Logger) {
 	cfg := newGoogleOAuthConfig()
 	if cfg == nil {
 		// Misconfigured; do not register routes.
@@ -97,6 +98,17 @@ func RegisterGoogleOAuthRoutes(app *fiber.App, auth *service.AuthService, rl *re
 		res, err := auth.LoginOrSignupWithGoogle(ctx, tenantSlug, email, sub, c.Get("User-Agent"), c.IP())
 		if err != nil {
 			return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "oauth_login_failed"})
+		}
+
+		if logger != nil {
+			userID := res.UserID
+			_ = logger.Record(ctx, audit.Event{
+				TenantID: res.TenantID,
+				UserID:   &userID,
+				Action:   "auth.login.google",
+				Resource: "session",
+				IP:       c.IP(),
+			})
 		}
 
 		return c.Status(http.StatusOK).JSON(fiber.Map{

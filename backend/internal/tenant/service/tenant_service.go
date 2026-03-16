@@ -117,7 +117,39 @@ func (s *TenantService) ChangeMemberRole(
 	tenantID, userID uuid.UUID,
 	role models.MembershipRole,
 ) error {
+	// Prevent demoting the last owner.
+	if role != models.MembershipRoleOwner {
+		members, err := s.memberships.ListByTenant(ctx, tenantID)
+		if err != nil {
+			return err
+		}
+		ownerCount := 0
+		for _, m := range members {
+			if m.Role == models.MembershipRoleOwner {
+				ownerCount++
+			}
+		}
+		if ownerCount == 1 {
+			return fmt.Errorf("cannot_demote_last_owner")
+		}
+	}
+
 	return s.memberships.UpdateRole(ctx, tenantID, userID, role)
+}
+
+// TransferOwnership moves the owner role from currentOwnerID to targetUserID.
+func (s *TenantService) TransferOwnership(
+	ctx context.Context,
+	tenantID, currentOwnerID, targetUserID uuid.UUID,
+) error {
+	// Demote current owner to admin and promote target to owner.
+	if err := s.memberships.UpdateRole(ctx, tenantID, currentOwnerID, models.MembershipRoleAdmin); err != nil {
+		return err
+	}
+	if err := s.memberships.UpdateRole(ctx, tenantID, targetUserID, models.MembershipRoleOwner); err != nil {
+		return err
+	}
+	return nil
 }
 
 

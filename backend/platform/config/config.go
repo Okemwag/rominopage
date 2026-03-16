@@ -16,6 +16,7 @@ type Config struct {
 	RedisAddr    string
 	KafkaBrokers []string
 	APIKeySecret string
+	APIKeySecretLegacy string
 	GoogleClientID     string
 	GoogleClientSecret string
 	GoogleRedirectURL  string
@@ -36,6 +37,7 @@ func Load() Config {
 		PostgresURL: v.GetString("DATABASE_URL"),
 		RedisAddr:   v.GetString("REDIS_ADDR"),
 		APIKeySecret: v.GetString("API_KEY_SECRET"),
+		APIKeySecretLegacy: v.GetString("API_KEY_SECRET_LEGACY"),
 		GoogleClientID:     v.GetString("GOOGLE_CLIENT_ID"),
 		GoogleClientSecret: v.GetString("GOOGLE_CLIENT_SECRET"),
 		GoogleRedirectURL:  v.GetString("GOOGLE_REDIRECT_URL"),

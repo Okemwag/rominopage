@@ -10,19 +10,24 @@ import (
 
 	idmw "romino-backend/internal/identity/middleware"
 	"romino-backend/internal/identity/service"
+	"romino-backend/internal/security/audit"
 )
 
 type SessionHTTPHandler struct {
 	svc    *service.SessionService
 	authMW *idmw.AuthMiddleware
+	audit  *audit.Logger
 }
 
-func NewSessionHTTPHandler(app *fiber.App, svc *service.SessionService, authMW *idmw.AuthMiddleware) {
-	h := &SessionHTTPHandler{svc: svc, authMW: authMW}
+func NewSessionHTTPHandler(app *fiber.App, svc *service.SessionService, authMW *idmw.AuthMiddleware, logger *audit.Logger) {
+	h := &SessionHTTPHandler{svc: svc, authMW: authMW, audit: logger}
 	group := app.Group("/v1/auth/sessions", authMW.RequireSession)
 	group.Get("/", h.handleListSessions)
 	group.Delete("/:id", h.handleRevokeSession)
 	group.Delete("/others", h.handleRevokeOtherSessions)
+
+	// Logout current session endpoint.
+	app.Post("/v1/auth/logout", authMW.RequireSession, h.handleLogoutCurrent)
 }
 
 func (h *SessionHTTPHandler) handleListSessions(c fiber.Ctx) error {
@@ -90,6 +95,16 @@ func (h *SessionHTTPHandler) handleRevokeSession(c fiber.Ctx) error {
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "revoke_failed"})
 	}
 
+	if h.audit != nil {
+		_ = h.audit.Record(ctx, audit.Event{
+			TenantID: uuid.Nil,
+			UserID:   &userID,
+			Action:   "auth.session.revoke",
+			Resource: id.String(),
+			IP:       c.IP(),
+		})
+	}
+
 	return c.SendStatus(http.StatusNoContent)
 }
 
@@ -112,6 +127,53 @@ func (h *SessionHTTPHandler) handleRevokeOtherSessions(c fiber.Ctx) error {
 
 	if err := h.svc.RevokeOtherSessions(ctx, userID, currentID); err != nil {
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "revoke_failed"})
+	}
+
+	if h.audit != nil {
+		_ = h.audit.Record(ctx, audit.Event{
+			TenantID: uuid.Nil,
+			UserID:   &userID,
+			Action:   "auth.session.revoke_others",
+			Resource: currentID.String(),
+			IP:       c.IP(),
+		})
+	}
+
+	return c.SendStatus(http.StatusNoContent)
+}
+
+// handleLogoutCurrent revokes the current session only.
+func (h *SessionHTTPHandler) handleLogoutCurrent(c fiber.Ctx) error {
+	userIDVal := c.Locals("user_id")
+	userID, ok := userIDVal.(uuid.UUID)
+	if !ok {
+		return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "invalid_user"})
+	}
+
+	currentIDRaw := c.Get("X-Session-ID")
+	if currentIDRaw == "" {
+		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "missing_session_id"})
+	}
+	currentID, err := uuid.Parse(currentIDRaw)
+	if err != nil {
+		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "invalid_session_id"})
+	}
+
+	ctx, cancel := context.WithTimeout(c.Context(), 5*time.Second)
+	defer cancel()
+
+	if err := h.svc.RevokeSession(ctx, userID, currentID); err != nil {
+		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "logout_failed"})
+	}
+
+	if h.audit != nil {
+		_ = h.audit.Record(ctx, audit.Event{
+			TenantID: uuid.Nil,
+			UserID:   &userID,
+			Action:   "auth.session.logout",
+			Resource: currentID.String(),
+			IP:       c.IP(),
+		})
 	}
 
 	return c.SendStatus(http.StatusNoContent)

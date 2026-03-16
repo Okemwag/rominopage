@@ -8,18 +8,21 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 
 	"romino-backend/internal/identity/service"
+	"romino-backend/internal/security/audit"
 	redisrate "romino-backend/platform/redis"
 )
 
 type AuthHTTPHandler struct {
 	auth  *service.AuthService
 	rl    *redisrate.RateLimiter
+	audit *audit.Logger
 }
 
-func NewAuthHTTPHandler(auth *service.AuthService, rl *redisrate.RateLimiter) *AuthHTTPHandler {
-	return &AuthHTTPHandler{auth: auth, rl: rl}
+func NewAuthHTTPHandler(auth *service.AuthService, rl *redisrate.RateLimiter, logger *audit.Logger) *AuthHTTPHandler {
+	return &AuthHTTPHandler{auth: auth, rl: rl, audit: logger}
 }
 
 type signupRequest struct {
@@ -38,6 +41,7 @@ type loginRequest struct {
 func (h *AuthHTTPHandler) RegisterRoutes(app *fiber.App) {
 	app.Post("/v1/auth/signup", h.handleSignup)
 	app.Post("/v1/auth/login", h.handleLogin)
+	app.Post("/v1/auth/logout", h.handleLogout)
 }
 
 func (h *AuthHTTPHandler) handleSignup(c fiber.Ctx) error {
@@ -54,6 +58,16 @@ func (h *AuthHTTPHandler) handleSignup(c fiber.Ctx) error {
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "signup_failed"})
 	}
 
+	if h.audit != nil {
+		userID := res.UserID
+		_ = h.audit.Record(ctx, audit.Event{
+			TenantID: res.TenantID,
+			UserID:   &userID,
+			Action:   "auth.signup.password",
+			Resource: "user",
+			IP:       c.IP(),
+		})
+	}
 	return c.Status(http.StatusCreated).JSON(fiber.Map{
 		"user_id":   res.UserID.String(),
 		"tenant_id": res.TenantID.String(),
@@ -66,11 +80,9 @@ func (h *AuthHTTPHandler) handleSignup(c fiber.Ctx) error {
 func (h *AuthHTTPHandler) handleLogin(c fiber.Ctx) error {
 	if h.rl != nil {
 		ip := c.IP()
-		key := fmt.Sprintf("rate:login:%s", ip)
-		allowed, err := h.rl.Allow(c.Context(), key, 5, time.Minute)
-		if err != nil {
-			// Fail open on limiter errors to avoid blocking logins.
-		} else if !allowed {
+		keyIP := fmt.Sprintf("rate:login:%s", ip)
+		allowed, err := h.rl.Allow(c.Context(), keyIP, 10, time.Minute)
+		if err == nil && !allowed {
 			return c.Status(http.StatusTooManyRequests).JSON(fiber.Map{"error": "rate_limited"})
 		}
 	}
@@ -88,9 +100,34 @@ func (h *AuthHTTPHandler) handleLogin(c fiber.Ctx) error {
 	res, err := h.auth.LoginWithPassword(ctx, req.TenantSlug, req.Email, req.Password, string(c.Context().UserAgent()), ip)
 	if err != nil {
 		if err == service.ErrInvalidCredentials {
+			if h.rl != nil {
+				// Per-email failure counter.
+				keyEmail := fmt.Sprintf("auth:fail:%s:%s", req.TenantSlug, strings.ToLower(req.Email))
+				_, _ = h.rl.Allow(c.Context(), keyEmail, 5, 15*time.Minute)
+			}
+			if h.audit != nil {
+				_ = h.audit.Record(ctx, audit.Event{
+					TenantID: uuid.Nil,
+					UserID:   nil,
+					Action:   "auth.login.failed",
+					Resource: "user",
+					IP:       ip,
+				})
+			}
 			return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "invalid_credentials"})
 		}
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "login_failed"})
+	}
+
+	if h.audit != nil {
+		userID := res.UserID
+		_ = h.audit.Record(ctx, audit.Event{
+			TenantID: res.TenantID,
+			UserID:   &userID,
+			Action:   "auth.login.password",
+			Resource: "session",
+			IP:       ip,
+		})
 	}
 
 	// For now we return the opaque session ID; later this can move to a

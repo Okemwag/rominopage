@@ -11,14 +11,16 @@ import (
 	idmw "romino-backend/internal/identity/middleware"
 	"romino-backend/internal/identity/service"
 	"romino-backend/internal/rbac"
+	"romino-backend/internal/security/audit"
 )
 
 type APIKeyHTTPHandler struct {
-	svc *service.APIKeyService
+	svc   *service.APIKeyService
+	audit *audit.Logger
 }
 
-func NewAPIKeyHTTPHandler(app *fiber.App, svc *service.APIKeyService, authMW *idmw.AuthMiddleware) {
-	h := &APIKeyHTTPHandler{svc: svc}
+func NewAPIKeyHTTPHandler(app *fiber.App, svc *service.APIKeyService, authMW *idmw.AuthMiddleware, logger *audit.Logger) {
+	h := &APIKeyHTTPHandler{svc: svc, audit: logger}
 	group := app.Group("/v1/api-keys", authMW.RequireSession, rbac.RequireRole("owner", "admin"))
 	group.Post("/", h.handleCreateKey)
 	group.Get("/", h.handleListKeys)
@@ -47,6 +49,19 @@ func (h *APIKeyHTTPHandler) handleCreateKey(c fiber.Ctx) error {
 	created, err := h.svc.CreateKey(ctx, tenantID, req.Name)
 	if err != nil {
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "create_failed"})
+	}
+
+	if h.audit != nil {
+		userIDVal := c.Locals("user_id")
+		if userID, ok := userIDVal.(uuid.UUID); ok {
+			_ = h.audit.Record(ctx, audit.Event{
+				TenantID: tenantID,
+				UserID:   &userID,
+				Action:   "api_key.create",
+				Resource: created.ID.String(),
+				IP:       c.IP(),
+			})
+		}
 	}
 
 	return c.Status(http.StatusCreated).JSON(fiber.Map{
@@ -114,6 +129,19 @@ func (h *APIKeyHTTPHandler) handleRevokeKey(c fiber.Ctx) error {
 
 	if err := h.svc.RevokeKey(ctx, tenantID, id); err != nil {
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "revoke_failed"})
+	}
+
+	if h.audit != nil {
+		userIDVal := c.Locals("user_id")
+		if userID, ok := userIDVal.(uuid.UUID); ok {
+			_ = h.audit.Record(ctx, audit.Event{
+				TenantID: tenantID,
+				UserID:   &userID,
+				Action:   "api_key.revoke",
+				Resource: id.String(),
+				IP:       c.IP(),
+			})
+		}
 	}
 
 	return c.SendStatus(http.StatusNoContent)

@@ -16,16 +16,25 @@ import (
 )
 
 type APIKeyService struct {
-	db    *pgxpool.Pool
-	repo  repository.APIKeyRepository
-	secret []byte
+	db      *pgxpool.Pool
+	repo    repository.APIKeyRepository
+	primary []byte
+	legacy  [][]byte
 }
 
-func NewAPIKeyService(db *pgxpool.Pool, secret string) *APIKeyService {
+func NewAPIKeyService(db *pgxpool.Pool, primary string, legacySecrets []string) *APIKeyService {
+	var legacy [][]byte
+	for _, s := range legacySecrets {
+		if s == "" {
+			continue
+		}
+		legacy = append(legacy, []byte(s))
+	}
 	return &APIKeyService{
-		db:    db,
-		repo:  repository.NewPGAPIKeyRepository(db),
-		secret: []byte(secret),
+		db:      db,
+		repo:    repository.NewPGAPIKeyRepository(db),
+		primary: []byte(primary),
+		legacy:  legacy,
 	}
 }
 
@@ -85,16 +94,27 @@ func (s *APIKeyService) Verify(
 		return nil, err
 	}
 
-	if !hmac.Equal(rec.SecretHash, s.hash(fullKey)) {
-		return nil, fmt.Errorf("invalid key")
+	hashed := s.hash(fullKey)
+	if hmac.Equal(rec.SecretHash, hashed) {
+		_ = s.repo.MarkUsed(ctx, rec.ID)
+		return rec, nil
 	}
 
-	_ = s.repo.MarkUsed(ctx, rec.ID)
-	return rec, nil
+	// try legacy secrets
+	for _, secret := range s.legacy {
+		mac := hmac.New(sha256.New, secret)
+		mac.Write([]byte(fullKey))
+		if hmac.Equal(rec.SecretHash, mac.Sum(nil)) {
+			_ = s.repo.MarkUsed(ctx, rec.ID)
+			return rec, nil
+		}
+	}
+
+	return nil, fmt.Errorf("invalid key")
 }
 
 func (s *APIKeyService) hash(fullKey string) []byte {
-	mac := hmac.New(sha256.New, s.secret)
+	mac := hmac.New(sha256.New, s.primary)
 	mac.Write([]byte(fullKey))
 	return mac.Sum(nil)
 }
