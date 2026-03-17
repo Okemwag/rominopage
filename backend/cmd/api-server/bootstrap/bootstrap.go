@@ -45,7 +45,7 @@ func Run() {
 	// global middleware (CORS, logging, recovery, request IDs)
 	httpmw.Register(app)
 
-	app.Get("/healthz", func(c fiber.Ctx) error {
+	app.Get("/healthz", func(c *fiber.Ctx) error {
 		return c.SendString("ok")
 	})
 
@@ -60,12 +60,12 @@ func Run() {
 	authSvc := service.NewAuthService(db)
 	authHTTP := handlers.NewAuthHTTPHandler(authSvc, rateLimiter, auditLogger)
 	authHTTP.RegisterRoutes(app)
-	handlers.RegisterGoogleOAuthRoutes(app, authSvc, rateLimiter)
+	handlers.RegisterGoogleOAuthRoutes(app, authSvc, rateLimiter, auditLogger)
 
 	// Tenant / membership routes
 	authMiddleware := idmw.NewAuthMiddleware(db)
 	tenantSvc := tenantService.NewTenantService(db)
-	tenantHandlers.NewTenantHTTPHandler(app, tenantSvc, authMiddleware)
+	tenantHandlers.NewTenantHTTPHandler(app, tenantSvc, authMiddleware, auditLogger)
 
 	// API key management (protected by session + RBAC).
 	apiKeySecret := cfg.APIKeySecret
@@ -98,4 +98,3 @@ func Run() {
 		log.Printf("api-server graceful shutdown failed: %v", err)
 	}
 }
-

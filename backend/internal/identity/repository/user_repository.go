@@ -10,7 +10,8 @@ import (
 )
 
 var (
-	ErrUserNotFound = errors.New("user not found")
+	ErrUserNotFound      = errors.New("user not found")
+	ErrTenantExists      = errors.New("tenant already exists")
 )
 
 // UserRecord is a storage-focused representation.
@@ -26,7 +27,7 @@ type UserRecord struct {
 
 type UserRepository interface {
 	FindByEmail(ctx context.Context, tenantSlug, email string) (*UserRecord, error)
-	CreateWithPassword(ctx context.Context, tenantSlug, name, email, role string, passwordHash []byte) (*UserRecord, error)
+	CreateInitialOwner(ctx context.Context, tenantSlug, name, email string, passwordHash []byte) (*UserRecord, error)
 }
 
 type PGUserRepository struct {
@@ -55,33 +56,36 @@ WHERE t.slug = lower($1) AND lower(u.email) = lower($2)
 	return &rec, nil
 }
 
-func (r *PGUserRepository) CreateWithPassword(
+func (r *PGUserRepository) CreateInitialOwner(
 	ctx context.Context,
-	tenantSlug, name, email, role string,
+	tenantSlug, name, email string,
 	passwordHash []byte,
 ) (*UserRecord, error) {
 	const q = `
-WITH tenant AS (
+WITH inserted_tenant AS (
     INSERT INTO tenants (id, name, slug)
     VALUES ($1, $2, lower($3))
-    ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+    ON CONFLICT (slug) DO NOTHING
     RETURNING id
 )
 INSERT INTO users (id, tenant_id, email, name, role, password_hash, is_verified)
-VALUES ($4, (SELECT id FROM tenant), lower($5), $6, $7, $8, FALSE)
+SELECT $4, inserted_tenant.id, lower($5), $6, 'owner', $7, FALSE
+FROM inserted_tenant
 RETURNING id, tenant_id, email, name, role, password_hash, is_verified
 `
 	tenantID := uuid.New()
 	userID := uuid.New()
 	row := r.db.QueryRow(ctx, q,
-		tenantID, name, tenantSlug,
-		userID, email, name, role, passwordHash,
+		tenantID, tenantSlug, tenantSlug,
+		userID, email, name, passwordHash,
 	)
 	var rec UserRecord
 	if err := row.Scan(&rec.ID, &rec.TenantID, &rec.Email, &rec.Name, &rec.Role, &rec.PasswordHash, &rec.IsVerified); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrTenantExists
+		}
 		return nil, err
 	}
 	return &rec, nil
 }
-
 

@@ -1,0 +1,1 @@
+"""Stratified Sampler scaffold."""

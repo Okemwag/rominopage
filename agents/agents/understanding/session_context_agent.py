@@ -1,0 +1,1 @@
+"""Session Context Agent scaffold."""

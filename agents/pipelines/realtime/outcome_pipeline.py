@@ -1,0 +1,1 @@
+"""Outcome Pipeline scaffold."""

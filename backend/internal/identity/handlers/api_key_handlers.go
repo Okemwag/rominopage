@@ -31,7 +31,7 @@ type createKeyRequest struct {
 	Name string `json:"name"`
 }
 
-func (h *APIKeyHTTPHandler) handleCreateKey(c fiber.Ctx) error {
+func (h *APIKeyHTTPHandler) handleCreateKey(c *fiber.Ctx) error {
 	tenantVal := c.Locals("tenant_id")
 	tenantID, ok := tenantVal.(uuid.UUID)
 	if !ok {
@@ -39,7 +39,7 @@ func (h *APIKeyHTTPHandler) handleCreateKey(c fiber.Ctx) error {
 	}
 
 	var req createKeyRequest
-	if err := c.Bind().Body(&req); err != nil || req.Name == "" {
+	if err := c.BodyParser(&req); err != nil || req.Name == "" {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "invalid_request_body"})
 	}
 
@@ -72,7 +72,7 @@ func (h *APIKeyHTTPHandler) handleCreateKey(c fiber.Ctx) error {
 	})
 }
 
-func (h *APIKeyHTTPHandler) handleListKeys(c fiber.Ctx) error {
+func (h *APIKeyHTTPHandler) handleListKeys(c *fiber.Ctx) error {
 	tenantVal := c.Locals("tenant_id")
 	tenantID, ok := tenantVal.(uuid.UUID)
 	if !ok {
@@ -111,7 +111,7 @@ func (h *APIKeyHTTPHandler) handleListKeys(c fiber.Ctx) error {
 	return c.JSON(out)
 }
 
-func (h *APIKeyHTTPHandler) handleRevokeKey(c fiber.Ctx) error {
+func (h *APIKeyHTTPHandler) handleRevokeKey(c *fiber.Ctx) error {
 	tenantVal := c.Locals("tenant_id")
 	tenantID, ok := tenantVal.(uuid.UUID)
 	if !ok {
@@ -146,4 +146,3 @@ func (h *APIKeyHTTPHandler) handleRevokeKey(c fiber.Ctx) error {
 
 	return c.SendStatus(http.StatusNoContent)
 }
-

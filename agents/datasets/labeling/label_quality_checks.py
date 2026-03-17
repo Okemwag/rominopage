@@ -1,0 +1,1 @@
+"""Label Quality Checks scaffold."""

@@ -1,0 +1,1 @@
+"""Artifact Repository scaffold."""

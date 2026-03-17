@@ -1,0 +1,1 @@
+"""Fallback Recommendation Agent scaffold."""

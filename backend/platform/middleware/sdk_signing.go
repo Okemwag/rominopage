@@ -25,7 +25,7 @@ func NewSDKSigningMiddleware(redis *goredis.Client, secret string) *SDKSigningMi
 
 // RequireSigned validates X-Signature, X-Timestamp and X-Nonce headers.
 // Signature format: hex(HMAC_SHA256(body + "\n" + timestamp + "\n" + nonce, secret)).
-func (m *SDKSigningMiddleware) RequireSigned(c fiber.Ctx) error {
+func (m *SDKSigningMiddleware) RequireSigned(c *fiber.Ctx) error {
 	sig := c.Get("X-Signature")
 	ts := c.Get("X-Timestamp")
 	nonce := c.Get("X-Nonce")
@@ -69,4 +69,3 @@ func (m *SDKSigningMiddleware) RequireSigned(c fiber.Ctx) error {
 
 	return c.Next()
 }
-

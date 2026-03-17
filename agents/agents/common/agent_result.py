@@ -1,0 +1,1 @@
+"""Agent Result scaffold."""

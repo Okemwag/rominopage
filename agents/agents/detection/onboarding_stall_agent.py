@@ -1,0 +1,1 @@
+"""Onboarding Stall Agent scaffold."""

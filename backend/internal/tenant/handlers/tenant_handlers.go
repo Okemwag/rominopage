@@ -38,7 +38,7 @@ func NewTenantHTTPHandler(
 	group.Post("/members/:userId/transfer-ownership", rbac.RequireRole("owner"), h.handleTransferOwnership)
 }
 
-func (h *TenantHTTPHandler) handleListMembers(c fiber.Ctx) error {
+func (h *TenantHTTPHandler) handleListMembers(c *fiber.Ctx) error {
 	tenantIDVal := c.Locals("tenant_id")
 	tenantID, ok := tenantIDVal.(uuid.UUID)
 	if !ok {
@@ -61,7 +61,7 @@ type inviteMemberRequest struct {
 	Role  models.MembershipRole  `json:"role"`
 }
 
-func (h *TenantHTTPHandler) handleInviteMember(c fiber.Ctx) error {
+func (h *TenantHTTPHandler) handleInviteMember(c *fiber.Ctx) error {
 	tenantIDVal := c.Locals("tenant_id")
 	userIDVal := c.Locals("user_id")
 	tenantID, ok1 := tenantIDVal.(uuid.UUID)
@@ -71,7 +71,7 @@ func (h *TenantHTTPHandler) handleInviteMember(c fiber.Ctx) error {
 	}
 
 	var req inviteMemberRequest
-	if err := c.Bind().Body(&req); err != nil {
+	if err := c.BodyParser(&req); err != nil {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "invalid_request_body"})
 	}
 
@@ -104,7 +104,7 @@ type acceptInviteRequest struct {
 	Token string `json:"token"`
 }
 
-func (h *TenantHTTPHandler) handleAcceptInvitation(c fiber.Ctx) error {
+func (h *TenantHTTPHandler) handleAcceptInvitation(c *fiber.Ctx) error {
 	userIDVal := c.Locals("user_id")
 	userID, ok := userIDVal.(uuid.UUID)
 	if !ok {
@@ -112,7 +112,7 @@ func (h *TenantHTTPHandler) handleAcceptInvitation(c fiber.Ctx) error {
 	}
 
 	var req acceptInviteRequest
-	if err := c.Bind().Body(&req); err != nil {
+	if err := c.BodyParser(&req); err != nil {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "invalid_request_body"})
 	}
 
@@ -142,7 +142,7 @@ type changeRoleRequest struct {
 }
 
 // TODO: add stricter business rules (e.g. cannot demote last owner).
-func (h *TenantHTTPHandler) handleChangeMemberRole(c fiber.Ctx) error {
+func (h *TenantHTTPHandler) handleChangeMemberRole(c *fiber.Ctx) error {
 	tenantIDVal := c.Locals("tenant_id")
 	tenantID, ok := tenantIDVal.(uuid.UUID)
 	if !ok {
@@ -156,7 +156,7 @@ func (h *TenantHTTPHandler) handleChangeMemberRole(c fiber.Ctx) error {
 	}
 
 	var req changeRoleRequest
-	if err := c.Bind().Body(&req); err != nil {
+	if err := c.BodyParser(&req); err != nil {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "invalid_request_body"})
 	}
 
@@ -188,7 +188,7 @@ func (h *TenantHTTPHandler) handleChangeMemberRole(c fiber.Ctx) error {
 
 // handleTransferOwnership assigns the owner role to the target user and demotes
 // the current owner to admin.
-func (h *TenantHTTPHandler) handleTransferOwnership(c fiber.Ctx) error {
+func (h *TenantHTTPHandler) handleTransferOwnership(c *fiber.Ctx) error {
 	tenantIDVal := c.Locals("tenant_id")
 	actorVal := c.Locals("user_id")
 	tenantID, ok1 := tenantIDVal.(uuid.UUID)
@@ -222,4 +222,3 @@ func (h *TenantHTTPHandler) handleTransferOwnership(c fiber.Ctx) error {
 
 	return c.SendStatus(http.StatusNoContent)
 }
-

@@ -18,7 +18,7 @@ func NewAPIKeyMiddleware(api *service.APIKeyService) *APIKeyMiddleware {
 	return &APIKeyMiddleware{api: api}
 }
 
-func (m *APIKeyMiddleware) RequireAPIKey(c fiber.Ctx) error {
+func (m *APIKeyMiddleware) RequireAPIKey(c *fiber.Ctx) error {
 	fullKey := extractAPIKey(c)
 	if fullKey == "" {
 		return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "missing_api_key"})
@@ -35,7 +35,7 @@ func (m *APIKeyMiddleware) RequireAPIKey(c fiber.Ctx) error {
 	return c.Next()
 }
 
-func extractAPIKey(c fiber.Ctx) string {
+func extractAPIKey(c *fiber.Ctx) string {
 	if h := c.Get("X-API-Key"); h != "" {
 		return h
 	}
@@ -49,4 +49,3 @@ func extractAPIKey(c fiber.Ctx) string {
 	}
 	return ""
 }
-

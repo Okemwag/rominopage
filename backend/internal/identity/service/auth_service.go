@@ -14,7 +14,9 @@ import (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrInvalidCredentials       = errors.New("invalid credentials")
+	ErrTenantAlreadyExists     = errors.New("tenant already exists")
+	ErrTenantProvisioningDenied = errors.New("tenant provisioning denied")
 )
 
 type AuthService struct {
@@ -48,8 +50,14 @@ func (s *AuthService) SignupWithPassword(
 		return nil, err
 	}
 
-	rec, err := s.user.CreateWithPassword(ctx, tenantSlug, name, email, "owner", hash)
+	rec, err := s.user.CreateInitialOwner(ctx, tenantSlug, name, email, hash)
 	if err != nil {
+		if errors.Is(err, repository.ErrTenantExists) {
+			return nil, ErrTenantAlreadyExists
+		}
+		return nil, err
+	}
+	if err := s.ensureMembership(ctx, rec.TenantID, rec.ID, rec.Role); err != nil {
 		return nil, err
 	}
 
@@ -84,12 +92,19 @@ func (s *AuthService) LoginOrSignupWithGoogle(
 		if !errors.Is(err, repository.ErrUserNotFound) {
 			return nil, err
 		}
-		// Create a new account with no local password.
-		created, err := s.user.CreateWithPassword(ctx, tenantSlug, email, email, "owner", nil)
+		// Only allow Google to bootstrap a brand-new tenant. Existing tenants
+		// must onboard users explicitly rather than taking ownership by domain.
+		created, err := s.user.CreateInitialOwner(ctx, tenantSlug, email, email, nil)
 		if err != nil {
+			if errors.Is(err, repository.ErrTenantExists) {
+				return nil, ErrTenantProvisioningDenied
+			}
 			return nil, err
 		}
 		rec = created
+	}
+	if err := s.ensureMembership(ctx, rec.TenantID, rec.ID, rec.Role); err != nil {
+		return nil, err
 	}
 
 	if _, err := s.oauth.CreateOrUpdate(ctx, rec.ID, models.OAuthProviderGoogle, providerUserID, email); err != nil {
@@ -133,6 +148,9 @@ func (s *AuthService) LoginWithPassword(
 	if !crypto.VerifyPassword(rec.PasswordHash, password) {
 		return nil, ErrInvalidCredentials
 	}
+	if err := s.ensureMembership(ctx, rec.TenantID, rec.ID, rec.Role); err != nil {
+		return nil, err
+	}
 
 	sessionID := uuid.New()
 	expiresAt := time.Now().Add(15 * time.Minute)
@@ -169,3 +187,12 @@ func DeriveTenantSlugFromEmail(email string) string {
 	return "default"
 }
 
+func (s *AuthService) ensureMembership(ctx context.Context, tenantID, userID uuid.UUID, role string) error {
+	const q = `
+INSERT INTO memberships (id, tenant_id, user_id, role)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = EXCLUDED.role
+`
+	_, err := s.db.Exec(ctx, q, uuid.New(), tenantID, userID, role)
+	return err
+}

@@ -27,7 +27,7 @@ func main() {
 
 	// Simple health endpoint so this binary can be wired into Kubernetes and CI
 	// health checks immediately.
-	app.Get("/healthz", func(c fiber.Ctx) error {
+	app.Get("/healthz", func(c *fiber.Ctx) error {
 		return c.SendString("ok")
 	})
 

@@ -31,7 +31,7 @@ func NewAuthMiddleware(db *pgxpool.Pool) *AuthMiddleware {
 }
 
 // RequireSession ensures a valid session is present; otherwise it returns 401.
-func (m *AuthMiddleware) RequireSession(c fiber.Ctx) error {
+func (m *AuthMiddleware) RequireSession(c *fiber.Ctx) error {
 	sessionID, ok := extractSessionID(c)
 	if !ok {
 		return c.Status(http.StatusUnauthorized).JSON(fiber.Map{"error": "missing_session"})
@@ -66,7 +66,7 @@ WHERE s.id = $1 AND s.expires_at > NOW() AND s.revoked_at IS NULL
 	return c.Next()
 }
 
-func extractSessionID(c fiber.Ctx) (string, bool) {
+func extractSessionID(c *fiber.Ctx) (string, bool) {
 	if h := c.Get("X-Session-ID"); h != "" {
 		return h, true
 	}
@@ -80,4 +80,3 @@ func extractSessionID(c fiber.Ctx) (string, bool) {
 	}
 	return "", false
 }
-

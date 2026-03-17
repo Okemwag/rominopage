@@ -1,0 +1,1 @@
+"""Response Formatter scaffold."""

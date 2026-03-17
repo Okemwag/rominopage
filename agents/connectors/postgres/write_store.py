@@ -1,0 +1,1 @@
+"""Write Store scaffold."""

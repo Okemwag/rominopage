@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -47,13 +48,13 @@ func RegisterGoogleOAuthRoutes(app *fiber.App, auth *service.AuthService, rl *re
 		return
 	}
 
-	app.Get("/v1/auth/oauth/google/start", func(c fiber.Ctx) error {
+	app.Get("/v1/auth/oauth/google/start", func(c *fiber.Ctx) error {
 		state := "romino" // TODO: replace with signed nonce
 		url := cfg.AuthCodeURL(state, oauth2.AccessTypeOnline)
 		return c.Redirect(url, http.StatusFound)
 	})
 
-	app.Get("/v1/auth/oauth/google/callback", func(c fiber.Ctx) error {
+	app.Get("/v1/auth/oauth/google/callback", func(c *fiber.Ctx) error {
 		if rl != nil {
 			ip := c.IP()
 			key := fmt.Sprintf("rate:oauth_google:%s", ip)
@@ -97,6 +98,9 @@ func RegisterGoogleOAuthRoutes(app *fiber.App, auth *service.AuthService, rl *re
 
 		res, err := auth.LoginOrSignupWithGoogle(ctx, tenantSlug, email, sub, c.Get("User-Agent"), c.IP())
 		if err != nil {
+			if errors.Is(err, service.ErrTenantProvisioningDenied) {
+				return c.Status(http.StatusForbidden).JSON(fiber.Map{"error": "oauth_provisioning_denied"})
+			}
 			return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "oauth_login_failed"})
 		}
 
@@ -122,4 +126,3 @@ func RegisterGoogleOAuthRoutes(app *fiber.App, auth *service.AuthService, rl *re
 		})
 	})
 }
-

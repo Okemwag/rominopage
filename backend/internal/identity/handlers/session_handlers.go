@@ -30,7 +30,7 @@ func NewSessionHTTPHandler(app *fiber.App, svc *service.SessionService, authMW *
 	app.Post("/v1/auth/logout", authMW.RequireSession, h.handleLogoutCurrent)
 }
 
-func (h *SessionHTTPHandler) handleListSessions(c fiber.Ctx) error {
+func (h *SessionHTTPHandler) handleListSessions(c *fiber.Ctx) error {
 	userIDVal := c.Locals("user_id")
 	userID, ok := userIDVal.(uuid.UUID)
 	if !ok {
@@ -75,7 +75,7 @@ func (h *SessionHTTPHandler) handleListSessions(c fiber.Ctx) error {
 	return c.JSON(out)
 }
 
-func (h *SessionHTTPHandler) handleRevokeSession(c fiber.Ctx) error {
+func (h *SessionHTTPHandler) handleRevokeSession(c *fiber.Ctx) error {
 	userIDVal := c.Locals("user_id")
 	userID, ok := userIDVal.(uuid.UUID)
 	if !ok {
@@ -108,7 +108,7 @@ func (h *SessionHTTPHandler) handleRevokeSession(c fiber.Ctx) error {
 	return c.SendStatus(http.StatusNoContent)
 }
 
-func (h *SessionHTTPHandler) handleRevokeOtherSessions(c fiber.Ctx) error {
+func (h *SessionHTTPHandler) handleRevokeOtherSessions(c *fiber.Ctx) error {
 	userIDVal := c.Locals("user_id")
 	userID, ok := userIDVal.(uuid.UUID)
 	if !ok {
@@ -143,7 +143,7 @@ func (h *SessionHTTPHandler) handleRevokeOtherSessions(c fiber.Ctx) error {
 }
 
 // handleLogoutCurrent revokes the current session only.
-func (h *SessionHTTPHandler) handleLogoutCurrent(c fiber.Ctx) error {
+func (h *SessionHTTPHandler) handleLogoutCurrent(c *fiber.Ctx) error {
 	userIDVal := c.Locals("user_id")
 	userID, ok := userIDVal.(uuid.UUID)
 	if !ok {
@@ -178,4 +178,3 @@ func (h *SessionHTTPHandler) handleLogoutCurrent(c fiber.Ctx) error {
 
 	return c.SendStatus(http.StatusNoContent)
 }
-

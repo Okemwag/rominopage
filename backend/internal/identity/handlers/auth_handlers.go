@@ -2,9 +2,11 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -41,12 +43,11 @@ type loginRequest struct {
 func (h *AuthHTTPHandler) RegisterRoutes(app *fiber.App) {
 	app.Post("/v1/auth/signup", h.handleSignup)
 	app.Post("/v1/auth/login", h.handleLogin)
-	app.Post("/v1/auth/logout", h.handleLogout)
 }
 
-func (h *AuthHTTPHandler) handleSignup(c fiber.Ctx) error {
+func (h *AuthHTTPHandler) handleSignup(c *fiber.Ctx) error {
 	var req signupRequest
-	if err := c.Bind().Body(&req); err != nil {
+	if err := c.BodyParser(&req); err != nil {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body"})
 	}
 
@@ -55,6 +56,9 @@ func (h *AuthHTTPHandler) handleSignup(c fiber.Ctx) error {
 
 	res, err := h.auth.SignupWithPassword(ctx, req.TenantSlug, req.Name, req.Email, req.Password)
 	if err != nil {
+		if errors.Is(err, service.ErrTenantAlreadyExists) {
+			return c.Status(http.StatusConflict).JSON(fiber.Map{"error": "tenant_already_exists"})
+		}
 		return c.Status(http.StatusInternalServerError).JSON(fiber.Map{"error": "signup_failed"})
 	}
 
@@ -77,7 +81,7 @@ func (h *AuthHTTPHandler) handleSignup(c fiber.Ctx) error {
 	})
 }
 
-func (h *AuthHTTPHandler) handleLogin(c fiber.Ctx) error {
+func (h *AuthHTTPHandler) handleLogin(c *fiber.Ctx) error {
 	if h.rl != nil {
 		ip := c.IP()
 		keyIP := fmt.Sprintf("rate:login:%s", ip)
@@ -88,7 +92,7 @@ func (h *AuthHTTPHandler) handleLogin(c fiber.Ctx) error {
 	}
 
 	var req loginRequest
-	if err := c.Bind().Body(&req); err != nil {
+	if err := c.BodyParser(&req); err != nil {
 		return c.Status(http.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body"})
 	}
 
@@ -142,4 +146,3 @@ func (h *AuthHTTPHandler) handleLogin(c fiber.Ctx) error {
 		"expires_at": res.ExpiresAt.UTC().Format(time.RFC3339),
 	})
 }
-

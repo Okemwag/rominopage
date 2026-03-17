@@ -1,0 +1,1 @@
+"""Label Definitions scaffold."""
