@@ -1,1 +1,0 @@
--- Migrations 000012 Create Approvals.Sql

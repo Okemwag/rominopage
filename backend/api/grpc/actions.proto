@@ -1,9 +1,0 @@
-syntax = "proto3";
-
-package romino.actions.v1;
-
-option go_package = "romino-backend/api/grpc/actionsv1;actionsv1";
-
-service ActionsService {
-}
-

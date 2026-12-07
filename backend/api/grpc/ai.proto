@@ -1,9 +1,0 @@
-syntax = "proto3";
-
-package romino.ai.v1;
-
-option go_package = "romino-backend/api/grpc/aiv1;aiv1";
-
-service AIService {
-}
-

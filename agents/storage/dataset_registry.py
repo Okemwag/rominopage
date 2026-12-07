@@ -1,1 +1,0 @@
-"""Dataset Registry scaffold."""

@@ -1,1 +1,0 @@
-"""Detection Pipeline scaffold."""

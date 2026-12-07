@@ -1,1 +1,0 @@
--- Migrations 000017 Create Usage Records.Sql

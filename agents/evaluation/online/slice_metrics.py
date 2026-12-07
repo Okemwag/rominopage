@@ -1,1 +1,0 @@
-"""Slice Metrics scaffold."""

@@ -1,1 +1,0 @@
-"""Timeout Policy scaffold."""

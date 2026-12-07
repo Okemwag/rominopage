@@ -1,1 +1,0 @@
-"""Checkout Friction Agent scaffold."""

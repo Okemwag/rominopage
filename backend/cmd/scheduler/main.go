@@ -1,35 +1,65 @@
+// Command scheduler runs time-driven platform loops. Today that is the
+// transactional outbox dispatcher; persisted delays and scheduled actions
+// (spec §36.6, §50.4) join it in Phase 6. It connects with the
+// salesflow_dispatcher database role, which may read every tenant's outbox
+// and nothing else.
 package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"romino-backend/internal/security/audit"
-	"romino-backend/platform/config"
-	"romino-backend/platform/database"
+	"github.com/Okemwag/rominopage/backend/internal/platform/config"
+	"github.com/Okemwag/rominopage/backend/internal/platform/database"
+	"github.com/Okemwag/rominopage/backend/internal/platform/events"
+	"github.com/Okemwag/rominopage/backend/internal/platform/telemetry"
+	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
 
-// scheduler is responsible for cron-like and time-based workflows such as
-// workflow scheduling, billing invoicing, and cleanup tasks.
 func main() {
-	cfg := config.Load()
-	ctx := context.Background()
-
-	db, err := database.NewPostgresPool(ctx, cfg.PostgresURL)
-	if err != nil {
-		log.Fatalf("failed to connect to postgres: %v", err)
-	}
-	logger := audit.NewLogger(db)
-
-	ticker := time.NewTicker(5 * time.Minute)
-	defer ticker.Stop()
-
-	log.Println("scheduler started")
-	for range ticker.C {
-		if err := audit.RunAnomalyScan(ctx, db, logger); err != nil {
-			log.Printf("anomaly scan error: %v", err)
-		}
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(log); err != nil {
+		log.Error("scheduler stopped", "error", err)
+		os.Exit(1)
 	}
 }
 
+func run(log *slog.Logger) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	shutdownTelemetry, err := telemetry.Start(ctx, "salesflow-scheduler", cfg.OTLPEndpoint)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		end, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTelemetry(end)
+	}()
+	pool, err := database.Open(ctx, cfg.DatabaseURL, cfg.DBMaxConns)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	// Insert-only River client: the scheduler enqueues, workers execute.
+	insertOnly, err := river.NewClient[pgx.Tx](riverpgxv5.New(pool), &river.Config{Logger: log})
+	if err != nil {
+		return err
+	}
+	dispatcher := &events.Dispatcher{Pool: pool, River: insertOnly, Batch: cfg.DispatchBatch, Log: log}
+	log.Info("scheduler started", "dispatch_interval", cfg.DispatchInterval.String(), "dispatch_batch", cfg.DispatchBatch)
+	dispatcher.Run(ctx, cfg.DispatchInterval)
+	log.Info("scheduler stopping")
+	return nil
+}

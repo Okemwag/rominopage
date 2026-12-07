@@ -1,0 +1,166 @@
+version: "2"
+# One generated package per module. Every package reads the full migration
+# history as its schema; queries live in db/queries/<module>/.
+sql:
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/platform
+    gen:
+      go:
+        package: platformdb
+        out: db/generated/platformdb
+        sql_package: pgx/v5
+        emit_interface: true
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/events
+    gen:
+      go:
+        package: eventsdb
+        out: db/generated/eventsdb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/identity
+    gen:
+      go:
+        package: identitydb
+        out: db/generated/identitydb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/organization
+    gen:
+      go:
+        package: organizationdb
+        out: db/generated/organizationdb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/authorization
+    gen:
+      go:
+        package: authorizationdb
+        out: db/generated/authorizationdb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/audit
+    gen:
+      go:
+        package: auditdb
+        out: db/generated/auditdb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/crm
+    gen:
+      go:
+        package: crmdb
+        out: db/generated/crmdb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/activity
+    gen:
+      go:
+        package: activitydb
+        out: db/generated/activitydb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/sales
+    gen:
+      go:
+        package: salesdb
+        out: db/generated/salesdb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/work
+    gen:
+      go:
+        package: workdb
+        out: db/generated/workdb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID

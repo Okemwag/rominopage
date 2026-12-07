@@ -1,1 +1,0 @@
-# Services Ranking Service Dockerfile

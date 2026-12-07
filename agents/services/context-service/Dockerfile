@@ -1,1 +1,0 @@
-# Services Context Service Dockerfile

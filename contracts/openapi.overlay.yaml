@@ -1,0 +1,608 @@
+# Human-maintained part of the API contract. `make openapi` merges it over
+# what tools/openapigen derives from the handlers and writes contracts/openapi.yaml.
+# operations: keys are "METHOD /path"; values deep-merge over the generated operation.
+info:
+  title: SalesFlow API
+  version: 0.3.0
+  description: "Conventions are in docs/product/SPEC.md §6.\n\n- Versioned resources live under `/v1`; tenant resources under `/v1/organizations/{organization_id}`.\n\
+    - Success: `{ data, meta: { request_id } }`. Lists add `meta.next_cursor`, `meta.has_more` and `meta.limit` (default 50, max 100).\n- Errors\
+    \ are problem details (`application/problem+json`) with a stable `code`.\n- Browsers authenticate with the HttpOnly `sf_session` cookie. Unsafe\
+    \ cookie-authenticated requests must carry an allowed `Origin` (CSRF).\n  API clients send `X-Auth-Mode: token` at login and then `Authorization:\
+    \ Bearer <token>`.\n- Organizations the caller cannot access return 404, never 403, so their existence isn't disclosed.\n"
+servers:
+- url: http://localhost:8080
+security:
+- sessionCookie: []
+- bearerToken: []
+tags:
+- name: operations
+  description: Probes
+- name: platform
+  description: Platform metadata
+- name: identity
+  description: Accounts, sessions, email verification and two-step sign-in (M01)
+- name: organization
+  description: Organizations, members, invitations, teams, settings and audit log (M02)
+- name: authorization
+  description: Roles and permissions (M02)
+- name: contact
+  description: Contacts, identities, consent, merge and privacy (M03)
+- name: company
+  description: Companies (M03)
+- name: tag
+  description: Tags
+- name: customfield
+  description: Custom fields
+- name: lead
+  description: Leads, sources and qualification (M04)
+- name: pipeline
+  description: Pipelines and stages (M05)
+- name: deal
+  description: Deals, board and forecast (M05)
+- name: activity
+  description: Notes and timeline (M05)
+- name: task
+  description: Tasks, appointments and calendar (M06)
+- name: notification
+  description: In-app notifications
+- name: dataio
+  description: Imports and exports
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sf_session
+    bearerToken:
+      type: http
+      scheme: bearer
+  parameters:
+    OrganizationID:
+      name: organization_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+      description: Opaque cursor from meta.next_cursor
+    AuthMode:
+      name: X-Auth-Mode
+      in: header
+      schema:
+        type: string
+        enum:
+        - token
+      description: Send "token" to receive a bearer token instead of a cookie
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Probe:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - ready
+          - unavailable
+    Meta:
+      type: object
+      properties:
+        request_id:
+          type: string
+        next_cursor:
+          type: string
+        has_more:
+          type: boolean
+        limit:
+          type: integer
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - code
+      - detail
+      properties:
+        type:
+          type: string
+          examples:
+          - /errors/validation-error
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          enum:
+          - VALIDATION_ERROR
+          - UNAUTHENTICATED
+          - FORBIDDEN
+          - RESOURCE_NOT_FOUND
+          - TENANT_ACCESS_DENIED
+          - CONFLICT
+          - VERSION_CONFLICT
+          - RATE_LIMIT_EXCEEDED
+          - SUBSCRIPTION_REQUIRED
+          - ENTITLEMENT_EXCEEDED
+          - INTEGRATION_DISCONNECTED
+          - PROVIDER_UNAVAILABLE
+          - MESSAGE_POLICY_VIOLATION
+          - PAYMENT_PENDING
+          - INTERNAL_ERROR
+          - METHOD_NOT_ALLOWED
+          - PAYLOAD_TOO_LARGE
+        detail:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+            - field
+            - message
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+        request_id:
+          type: string
+    System:
+      type: object
+      required:
+      - name
+      - api_version
+      - status
+      properties:
+        name:
+          type: string
+          const: salesflow
+        api_version:
+          type: string
+          const: v1
+        status:
+          type: string
+    SystemEnvelope:
+      type: object
+      required:
+      - data
+      - meta
+      properties:
+        data:
+          $ref: '#/components/schemas/System'
+        meta:
+          $ref: '#/components/schemas/Meta'
+static_paths:
+  /healthz:
+    get:
+      operationId: getLiveness
+      summary: Process liveness
+      tags:
+      - operations
+      security: []
+      responses:
+        '200':
+          description: Process is running
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Probe'
+  /readyz:
+    get:
+      operationId: getReadiness
+      summary: Database and schema readiness
+      tags:
+      - operations
+      security: []
+      responses:
+        '200':
+          description: Database and schema contract ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Probe'
+        '503':
+          description: Dependency unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Probe'
+  /v1/system:
+    get:
+      operationId: getSystem
+      summary: API foundation information
+      tags:
+      - platform
+      security: []
+      responses:
+        '200':
+          description: API foundation information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemEnvelope'
+        default:
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+operations:
+  POST /v1/auth/change-password:
+    summary: Change password; signs out other sessions
+  POST /v1/auth/forgot-password:
+    summary: Email a password reset link (AUTH-004); always 202
+  POST /v1/auth/login:
+    operationId: login
+    summary: Sign in with email and password
+    parameters: &id001
+    - $ref: '#/components/parameters/AuthMode'
+  POST /v1/auth/logout:
+    operationId: logout
+    summary: Sign out of this session
+  POST /v1/auth/mfa/disable:
+    summary: Turn off email two-step sign-in (password required)
+  POST /v1/auth/mfa/recovery-codes:
+    summary: Replace recovery codes (password required)
+  POST /v1/auth/mfa/resend:
+    summary: Resend the sign-in code for a pending challenge
+  POST /v1/auth/mfa/setup:
+    summary: 'Start email two-step setup: sends a code (AUTH-005)'
+  POST /v1/auth/mfa/setup/confirm:
+    summary: Confirm two-step setup; returns recovery codes once
+  POST /v1/auth/mfa/verify:
+    parameters: *id001
+    summary: Complete sign-in with an emailed code or a recovery code
+  POST /v1/auth/register:
+    operationId: register
+    summary: Create an account and sign in (AUTH-001)
+    parameters: *id001
+    responses:
+      '409': &id002
+        $ref: '#/components/responses/Problem'
+  POST /v1/auth/resend-verification:
+    summary: Resend the email verification link
+  POST /v1/auth/reset-password:
+    summary: Set a new password from a reset token; revokes all sessions
+  GET /v1/auth/sessions:
+    operationId: listSessions
+    summary: Active sessions of the current user (AUTH-007)
+  POST /v1/auth/sessions/revoke-others:
+    operationId: revokeOtherSessions
+    summary: Sign out everywhere else (AUTH-008)
+  DELETE /v1/auth/sessions/{session_id}:
+    operationId: revokeSession
+    summary: Sign out one session
+  POST /v1/auth/verify-email:
+    summary: Verify an email address from its link token (AUTH-003)
+  GET /v1/invitations/{token}:
+    summary: Preview an invitation before accepting
+  POST /v1/invitations/{token}/accept:
+    summary: Accept an invitation as the invited email (AUTH-010)
+    responses:
+      '409': *id002
+      '403': *id002
+  GET /v1/me:
+    operationId: getMe
+    summary: Current user
+  PATCH /v1/me:
+    summary: Edit your profile
+  GET /v1/me/organizations:
+    operationId: listMyOrganizations
+    summary: Organizations the user can switch to (AUTH-011)
+  POST /v1/organizations:
+    operationId: createOrganization
+    summary: Create an organization owned by the caller (B§7.1 onboarding)
+  GET /v1/organizations/{organization_id}:
+    operationId: getOrganization
+    summary: Organization plus the caller's role and permissions
+  PATCH /v1/organizations/{organization_id}:
+    operationId: updateOrganization
+    summary: Edit settings (organization.manage); optimistic locking
+  POST /v1/organizations/{organization_id}/appointments:
+    summary: Book an appointment
+  GET /v1/organizations/{organization_id}/appointments/{appointment_id}:
+    summary: Get an appointment
+  PATCH /v1/organizations/{organization_id}/appointments/{appointment_id}:
+    summary: Edit, reschedule or cancel an appointment
+  GET /v1/organizations/{organization_id}/audit-logs:
+    summary: Search the audit log (audit.read)
+  GET /v1/organizations/{organization_id}/calendar:
+    summary: Tasks and appointments in a date range
+  GET /v1/organizations/{organization_id}/companies:
+    summary: List companies
+  POST /v1/organizations/{organization_id}/companies:
+    summary: Create a company
+  DELETE /v1/organizations/{organization_id}/companies/{company_id}:
+    summary: Soft-delete a company
+  GET /v1/organizations/{organization_id}/companies/{company_id}:
+    summary: Get a company
+  PATCH /v1/organizations/{organization_id}/companies/{company_id}:
+    summary: Edit a company
+  POST /v1/organizations/{organization_id}/companies/{company_id}/restore:
+    summary: Restore a deleted company
+  GET /v1/organizations/{organization_id}/contacts:
+    summary: List and search contacts (record scope applies)
+  POST /v1/organizations/{organization_id}/contacts:
+    summary: Create a contact; 409 on an exact identity match unless allow_duplicate (CON-006)
+    responses:
+      '409': *id002
+  POST /v1/organizations/{organization_id}/contacts/bulk-update:
+    summary: Bulk owner, lifecycle and tag changes
+  POST /v1/organizations/{organization_id}/contacts/match:
+    summary: Find contacts matching phones or emails (T004/T005)
+  POST /v1/organizations/{organization_id}/contacts/merge:
+    summary: Merge a duplicate into a surviving contact (CON-007)
+    responses:
+      '409': *id002
+  DELETE /v1/organizations/{organization_id}/contacts/{contact_id}:
+    summary: Soft-delete a contact
+  GET /v1/organizations/{organization_id}/contacts/{contact_id}:
+    summary: Get a contact with identities, tags and custom fields
+  PATCH /v1/organizations/{organization_id}/contacts/{contact_id}:
+    summary: Edit a contact (optimistic locking)
+  GET /v1/organizations/{organization_id}/contacts/{contact_id}/consents:
+    summary: Consent history
+  POST /v1/organizations/{organization_id}/contacts/{contact_id}/consents:
+    summary: Record a consent decision (append-only)
+  GET /v1/organizations/{organization_id}/contacts/{contact_id}/data-export:
+    summary: Export everything held about a contact (CON-014)
+  GET /v1/organizations/{organization_id}/contacts/{contact_id}/duplicates:
+    summary: Likely duplicates of a contact
+  POST /v1/organizations/{organization_id}/contacts/{contact_id}/erase:
+    summary: Erase a contact's personal data (CON-014)
+  POST /v1/organizations/{organization_id}/contacts/{contact_id}/identities:
+    summary: Add a phone, email or WhatsApp identity
+    responses:
+      '409': *id002
+  DELETE /v1/organizations/{organization_id}/contacts/{contact_id}/identities/{identity_id}:
+    summary: Remove an identity
+  POST /v1/organizations/{organization_id}/contacts/{contact_id}/identities/{identity_id}/verification:
+    summary: Email a verification code to a contact's address
+  POST /v1/organizations/{organization_id}/contacts/{contact_id}/identities/{identity_id}/verification/confirm:
+    summary: Confirm a contact verification code
+  POST /v1/organizations/{organization_id}/contacts/{contact_id}/restore:
+    summary: Restore a deleted contact
+  POST /v1/organizations/{organization_id}/contacts/{contact_id}/tags:
+    summary: Tag a contact (creates the tag if new)
+  DELETE /v1/organizations/{organization_id}/contacts/{contact_id}/tags/{tag_id}:
+    summary: Untag a contact
+  GET /v1/organizations/{organization_id}/custom-fields:
+    summary: List custom field definitions
+  POST /v1/organizations/{organization_id}/custom-fields:
+    summary: Define a custom field
+  DELETE /v1/organizations/{organization_id}/custom-fields/{field_id}:
+    summary: Archive a custom field
+  PATCH /v1/organizations/{organization_id}/custom-fields/{field_id}:
+    summary: Edit a custom field
+  GET /v1/organizations/{organization_id}/deals:
+    summary: List deals
+  POST /v1/organizations/{organization_id}/deals:
+    summary: Create a deal
+  GET /v1/organizations/{organization_id}/deals/forecast:
+    summary: Open pipeline value and weighted forecast per currency
+  DELETE /v1/organizations/{organization_id}/deals/{deal_id}:
+    summary: Soft-delete a deal
+  GET /v1/organizations/{organization_id}/deals/{deal_id}:
+    summary: Get a deal
+  PATCH /v1/organizations/{organization_id}/deals/{deal_id}:
+    summary: Edit a deal (optimistic locking)
+  GET /v1/organizations/{organization_id}/deals/{deal_id}/history:
+    summary: Stage history of a deal
+  POST /v1/organizations/{organization_id}/deals/{deal_id}/lost:
+    summary: Mark a deal lost (reason required)
+  POST /v1/organizations/{organization_id}/deals/{deal_id}/move:
+    summary: Move a deal to another stage; 409 on a stale version (T008)
+  POST /v1/organizations/{organization_id}/deals/{deal_id}/reopen:
+    summary: Reopen a closed deal
+  POST /v1/organizations/{organization_id}/deals/{deal_id}/restore:
+    summary: Restore a deleted deal
+  POST /v1/organizations/{organization_id}/deals/{deal_id}/won:
+    summary: Mark a deal won
+  GET /v1/organizations/{organization_id}/exports:
+    summary: List exports
+  POST /v1/organizations/{organization_id}/exports:
+    summary: Start a CSV export
+  GET /v1/organizations/{organization_id}/exports/{export_id}/download:
+    summary: Download a finished export
+  GET /v1/organizations/{organization_id}/imports:
+    summary: List imports
+  POST /v1/organizations/{organization_id}/imports:
+    summary: Upload a CSV and start an import
+    requestBody:
+      content:
+        multipart/form-data:
+          schema:
+            properties:
+              file: {type: string, format: binary, description: "CSV file, UTF-8, at most 5 MB"}
+            required: [file, entity_type, mapping]
+  POST /v1/organizations/{organization_id}/imports/preview:
+    summary: 'Preview a CSV: headers, sample rows and suggested mapping'
+    requestBody:
+      content:
+        multipart/form-data:
+          schema:
+            properties:
+              file: {type: string, format: binary, description: "CSV file, UTF-8, at most 5 MB"}
+            required: [file, entity_type]
+  GET /v1/organizations/{organization_id}/imports/{import_id}:
+    summary: Import progress and row errors
+  GET /v1/organizations/{organization_id}/invitations:
+    summary: List pending invitations
+  POST /v1/organizations/{organization_id}/invitations:
+    summary: Invite someone by email (member.manage)
+    responses:
+      '403': *id002
+  DELETE /v1/organizations/{organization_id}/invitations/{invitation_id}:
+    summary: Revoke an invitation
+  POST /v1/organizations/{organization_id}/invitations/{invitation_id}/resend:
+    summary: Resend an invitation with a fresh link
+  GET /v1/organizations/{organization_id}/lead-qualification:
+    summary: Qualification framework and fields
+  PUT /v1/organizations/{organization_id}/lead-qualification:
+    summary: Choose or customize the qualification framework
+  GET /v1/organizations/{organization_id}/lead-sources:
+    summary: List lead sources
+  POST /v1/organizations/{organization_id}/lead-sources:
+    summary: Create a lead source
+  PATCH /v1/organizations/{organization_id}/lead-sources/{source_id}:
+    summary: Edit a lead source
+  GET /v1/organizations/{organization_id}/leads:
+    summary: List and filter leads (record scope applies)
+  POST /v1/organizations/{organization_id}/leads:
+    summary: Create a lead; an inline contact resolves to an existing match (T004)
+    responses:
+      '409': *id002
+  POST /v1/organizations/{organization_id}/leads/bulk-assign:
+    summary: Assign many leads at once
+  DELETE /v1/organizations/{organization_id}/leads/{lead_id}:
+    summary: Soft-delete a lead
+  GET /v1/organizations/{organization_id}/leads/{lead_id}:
+    summary: Get a lead
+  PATCH /v1/organizations/{organization_id}/leads/{lead_id}:
+    summary: Edit a lead (optimistic locking)
+  POST /v1/organizations/{organization_id}/leads/{lead_id}/archive:
+    summary: Archive a lead
+  POST /v1/organizations/{organization_id}/leads/{lead_id}/assign:
+    summary: Assign a lead to a member or team
+  GET /v1/organizations/{organization_id}/leads/{lead_id}/assignment-history:
+    summary: Assignment history
+  POST /v1/organizations/{organization_id}/leads/{lead_id}/convert:
+    summary: Convert a qualified lead into a deal; idempotent (T007)
+    responses:
+      '409': *id002
+  POST /v1/organizations/{organization_id}/leads/{lead_id}/disqualify:
+    summary: Disqualify a lead (reason required)
+  POST /v1/organizations/{organization_id}/leads/{lead_id}/qualify:
+    summary: Record qualification answers and score
+  POST /v1/organizations/{organization_id}/leads/{lead_id}/restore:
+    summary: Restore a deleted lead
+  POST /v1/organizations/{organization_id}/leads/{lead_id}/status:
+    summary: Change lead status
+  GET /v1/organizations/{organization_id}/leads/{lead_id}/status-history:
+    summary: Status history
+  POST /v1/organizations/{organization_id}/leads/{lead_id}/tags:
+    summary: Tag a lead
+  DELETE /v1/organizations/{organization_id}/leads/{lead_id}/tags/{tag_id}:
+    summary: Untag a lead
+  POST /v1/organizations/{organization_id}/leads/{lead_id}/unarchive:
+    summary: Unarchive a lead
+  GET /v1/organizations/{organization_id}/members:
+    operationId: listMembers
+    summary: List employees (member.read)
+  DELETE /v1/organizations/{organization_id}/members/{member_id}:
+    summary: Remove a member (last owner is protected)
+    responses:
+      '409': *id002
+  GET /v1/organizations/{organization_id}/members/{member_id}:
+    summary: Get a member
+  PATCH /v1/organizations/{organization_id}/members/{member_id}:
+    summary: Change a member's role or status; suspension is immediate (T021)
+    responses:
+      '403': *id002
+  POST /v1/organizations/{organization_id}/notes:
+    summary: Add a note to a contact, company, lead or deal
+  DELETE /v1/organizations/{organization_id}/notes/{note_id}:
+    summary: Delete a note
+  PATCH /v1/organizations/{organization_id}/notes/{note_id}:
+    summary: Edit a note
+  GET /v1/organizations/{organization_id}/notifications:
+    summary: Your in-app notifications
+  POST /v1/organizations/{organization_id}/notifications/read-all:
+    summary: Mark all notifications read
+  POST /v1/organizations/{organization_id}/notifications/{notification_id}/read:
+    summary: Mark a notification read
+  GET /v1/organizations/{organization_id}/permissions:
+    operationId: listPermissions
+    summary: Permission catalogue
+  GET /v1/organizations/{organization_id}/pipelines:
+    summary: List pipelines with stages
+  POST /v1/organizations/{organization_id}/pipelines:
+    summary: Create a pipeline
+  DELETE /v1/organizations/{organization_id}/pipelines/{pipeline_id}:
+    summary: Archive a pipeline
+  GET /v1/organizations/{organization_id}/pipelines/{pipeline_id}:
+    summary: Get a pipeline
+  PATCH /v1/organizations/{organization_id}/pipelines/{pipeline_id}:
+    summary: Edit a pipeline
+  GET /v1/organizations/{organization_id}/pipelines/{pipeline_id}/board:
+    summary: 'Kanban board: open deals per stage'
+  POST /v1/organizations/{organization_id}/pipelines/{pipeline_id}/stages:
+    summary: Add a stage
+  POST /v1/organizations/{organization_id}/pipelines/{pipeline_id}/stages/reorder:
+    summary: Reorder stages
+  DELETE /v1/organizations/{organization_id}/pipelines/{pipeline_id}/stages/{stage_id}:
+    summary: Delete an empty stage
+  PATCH /v1/organizations/{organization_id}/pipelines/{pipeline_id}/stages/{stage_id}:
+    summary: Edit a stage
+  GET /v1/organizations/{organization_id}/roles:
+    operationId: listRoles
+    summary: List roles and their grants
+  POST /v1/organizations/{organization_id}/roles:
+    summary: Create a custom role
+    responses:
+      '403': *id002
+  DELETE /v1/organizations/{organization_id}/roles/{role_id}:
+    summary: Delete an unused custom role
+  PATCH /v1/organizations/{organization_id}/roles/{role_id}:
+    summary: Edit a custom role's grants
+  GET /v1/organizations/{organization_id}/settings:
+    summary: Business hours, holidays and defaults
+  PATCH /v1/organizations/{organization_id}/settings:
+    summary: Edit business hours, holidays and defaults
+  GET /v1/organizations/{organization_id}/tags:
+    summary: List tags
+  GET /v1/organizations/{organization_id}/tasks:
+    summary: List tasks
+  POST /v1/organizations/{organization_id}/tasks:
+    summary: Create a task (optionally recurring)
+  DELETE /v1/organizations/{organization_id}/tasks/{task_id}:
+    summary: Delete a task
+  GET /v1/organizations/{organization_id}/tasks/{task_id}:
+    summary: Get a task
+  PATCH /v1/organizations/{organization_id}/tasks/{task_id}:
+    summary: Edit a task
+  POST /v1/organizations/{organization_id}/tasks/{task_id}/cancel:
+    summary: Cancel a task
+  POST /v1/organizations/{organization_id}/tasks/{task_id}/complete:
+    summary: Complete a task; creates the next occurrence once
+  POST /v1/organizations/{organization_id}/tasks/{task_id}/reopen:
+    summary: Reopen a task
+  POST /v1/organizations/{organization_id}/tasks/{task_id}/start:
+    summary: Start a task
+  GET /v1/organizations/{organization_id}/teams:
+    summary: List teams
+  POST /v1/organizations/{organization_id}/teams:
+    summary: Create a team
+  DELETE /v1/organizations/{organization_id}/teams/{team_id}:
+    summary: Delete a team
+  GET /v1/organizations/{organization_id}/teams/{team_id}:
+    summary: Get a team with members
+  PATCH /v1/organizations/{organization_id}/teams/{team_id}:
+    summary: Edit a team
+  POST /v1/organizations/{organization_id}/teams/{team_id}/members:
+    summary: Add a member to a team
+  DELETE /v1/organizations/{organization_id}/teams/{team_id}/members/{member_id}:
+    summary: Remove a member from a team
+  GET /v1/organizations/{organization_id}/timeline:
+    summary: Activity timeline of a record

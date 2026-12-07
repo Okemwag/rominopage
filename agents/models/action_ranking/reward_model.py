@@ -1,1 +1,0 @@
-"""Reward Model scaffold."""

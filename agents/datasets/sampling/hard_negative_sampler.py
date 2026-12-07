@@ -1,1 +1,0 @@
-"""Hard Negative Sampler scaffold."""

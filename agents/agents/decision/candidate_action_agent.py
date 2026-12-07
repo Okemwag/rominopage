@@ -1,1 +1,0 @@
-"""Candidate Action Agent scaffold."""

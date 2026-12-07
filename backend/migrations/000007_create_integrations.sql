@@ -1,1 +1,0 @@
--- Migrations 000007 Create Integrations.Sql

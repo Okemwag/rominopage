@@ -1,1 +1,0 @@
--- Migrations 000008 Create Events Partitions.Sql

@@ -1,6 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: metering-worker
-  annotations:
-    romino.scaffold: "metering worker"

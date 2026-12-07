@@ -1,1 +1,0 @@
--- Migrations 000003 Create Memberships.Sql

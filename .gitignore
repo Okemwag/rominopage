@@ -2,6 +2,10 @@
 
 # dependencies
 /node_modules
+**/node_modules/
+.pnpm-store/
+backend/.bin/
+.cache/
 /.pnp
 .pnp.*
 .yarn/*
@@ -15,6 +19,7 @@
 
 # next.js
 /.next/
+**/.next/
 /out/
 
 # production
@@ -33,6 +38,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+!backend/.env.example
 
 # vercel
 .vercel
@@ -43,3 +50,10 @@ next-env.d.ts
 
 dummy
 ignore
+
+# web test output
+web/test-results/
+web/playwright-report/
+
+# air live-reload builds
+backend/.air/

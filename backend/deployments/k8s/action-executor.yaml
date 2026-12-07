@@ -1,6 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: action-executor
-  annotations:
-    romino.scaffold: "action executor"

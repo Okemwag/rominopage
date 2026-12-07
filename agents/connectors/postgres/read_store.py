@@ -1,1 +1,0 @@
-"""Read Store scaffold."""

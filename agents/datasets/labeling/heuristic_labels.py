@@ -1,1 +1,0 @@
-"""Heuristic Labels scaffold."""

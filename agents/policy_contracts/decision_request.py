@@ -1,1 +1,0 @@
-"""Decision Request scaffold."""

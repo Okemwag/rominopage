@@ -1,1 +1,0 @@
-"""Friction Dataset Builder scaffold."""

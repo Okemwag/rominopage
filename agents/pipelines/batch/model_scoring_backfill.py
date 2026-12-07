@@ -1,1 +1,0 @@
-"""Model Scoring Backfill scaffold."""

@@ -1,1 +1,0 @@
-"""Action Ranking Agent scaffold."""

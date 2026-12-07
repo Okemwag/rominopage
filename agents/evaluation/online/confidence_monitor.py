@@ -1,1 +1,0 @@
-"""Confidence Monitor scaffold."""

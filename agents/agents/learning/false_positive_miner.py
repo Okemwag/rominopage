@@ -1,1 +1,0 @@
-"""False Positive Miner scaffold."""

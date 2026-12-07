@@ -1,1 +1,0 @@
-"""Archive Writer scaffold."""
