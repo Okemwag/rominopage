@@ -232,7 +232,7 @@ func (s *Service) insert(ctx context.Context, tx pgx.Tx, p authorization.Princip
 	}
 	row, err := workdb.New(tx).InsertTask(ctx, workdb.InsertTaskParams{ID: ids.New(), OrganizationID: p.OrganizationID, Title: in.Title,
 		Description: text(in.Description), TaskType: in.Type, Priority: in.Priority, OwnerMembershipID: nullUUID(owner),
-		OwnerTeamID: nullUUID(in.OwnerTeamID), CreatedBy: uuid.NullUUID{UUID: p.MembershipID, Valid: true}, ContactID: nullUUID(in.ContactID),
+		OwnerTeamID: nullUUID(in.OwnerTeamID), CreatedBy: p.Actor(), ContactID: nullUUID(in.ContactID),
 		CompanyID: nullUUID(in.CompanyID), LeadID: nullUUID(in.LeadID), DealID: nullUUID(in.DealID), DueAt: ts(in.DueAt), ReminderAt: ts(in.ReminderAt),
 		Recurrence: rec, ParentTaskID: parent})
 	if err := contact.FKError(err); err != nil {

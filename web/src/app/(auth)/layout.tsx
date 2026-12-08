@@ -14,7 +14,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <Link href="/" className="mb-8 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label="SalesFlow home">
                 <Logo />
             </Link>
-            <main id="main" className="w-full max-w-md">{children}</main>
+            <main id="main" className="w-full max-w-md has-[[data-wide]]:max-w-xl">{children}</main>
         </div>
     );
 }

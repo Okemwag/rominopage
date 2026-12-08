@@ -34,10 +34,6 @@ const nextConfig: NextConfig = {
             value: 'nosniff'
           },
           {
-            key: 'X-Frame-Options',
-            value: 'DENY'
-          },
-          {
             key: 'Referrer-Policy',
             value: 'strict-origin-when-cross-origin'
           },
@@ -46,6 +42,17 @@ const nextConfig: NextConfig = {
             value: 'camera=(), microphone=(), geolocation=()'
           }
         ],
+      },
+      {
+        // Everything except the public lead forms may not be framed.
+        source: '/((?!f/).*)',
+        headers: [{ key: 'X-Frame-Options', value: 'DENY' }],
+      },
+      {
+        // Hosted lead forms (/f/<key>) are embedded on customers' websites.
+        // They show no account data, so any site may frame them.
+        source: '/f/:path*',
+        headers: [{ key: 'Content-Security-Policy', value: 'frame-ancestors *' }],
       },
     ];
   },

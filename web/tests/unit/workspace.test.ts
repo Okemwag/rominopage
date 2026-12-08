@@ -13,7 +13,8 @@ describe("workspace modules", () => {
     it("finds modules by slug", () => {
         expect(findModule("leads")?.phase).toBe(1);
         expect(findModule("leads")?.status).toBe("available");
-        expect(findModule("inbox")?.status).toBe("planned");
+        expect(findModule("inbox")?.status).toBe("available");
+        expect(findModule("automations")?.status).toBe("planned");
         expect(findModule("nope")).toBeUndefined();
     });
 

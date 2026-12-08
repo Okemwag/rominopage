@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/Okemwag/rominopage/backend/internal/assignment"
+	"github.com/Okemwag/rominopage/backend/internal/platform/jobs"
 	"strings"
 	"time"
 
@@ -60,11 +63,16 @@ type Lead struct {
 	QualifiedAt            *time.Time     `json:"qualified_at"`
 	ConvertedAt            *time.Time     `json:"converted_at"`
 	ConvertedDealID        *uuid.UUID     `json:"converted_deal_id"`
-	Tags                   []tag.Tag      `json:"tags,omitempty"`
-	Version                int32          `json:"version"`
-	CreatedAt              time.Time      `json:"created_at"`
-	UpdatedAt              time.Time      `json:"updated_at"`
-	DeletedAt              *time.Time     `json:"deleted_at"`
+	// Where the lead came from (form, ad, campaign, UTM tags); set by integrations.
+	Attribution map[string]string `json:"attribution"`
+	// First-response deadline from the assignment rule, and when it was missed.
+	SLADueAt      *time.Time `json:"sla_due_at"`
+	SLABreachedAt *time.Time `json:"sla_breached_at"`
+	Tags          []tag.Tag  `json:"tags,omitempty"`
+	Version       int32      `json:"version"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	DeletedAt     *time.Time `json:"deleted_at"`
 }
 
 var (
@@ -85,6 +93,7 @@ type Service struct {
 	Pool     *pgxpool.Pool
 	Contacts *contact.Service
 	Deals    *deal.Service
+	Jobs     jobs.Inserter
 }
 
 // CreateInput accepts an existing contact_id or inline contact details that go
@@ -111,6 +120,10 @@ type CreateInput struct {
 	QualificationData map[string]any       `json:"qualification_data"`
 	CustomFields      map[string]any       `json:"custom_fields"`
 	Tags              []string             `json:"tags" validate:"max=20"`
+	// AutoAssign hands the lead to the assignment rules instead of an owner.
+	AutoAssign bool `json:"auto_assign"`
+	// Attribution is set by integrations and public forms, never by clients.
+	Attribution map[string]string `json:"-"`
 }
 
 type CreateResult struct {
@@ -177,18 +190,49 @@ func (s *Service) CreateTx(ctx context.Context, tx pgx.Tx, p authorization.Princ
 			return CreateResult{}, err
 		}
 	}
-	owner := in.OwnerMembershipID
-	if owner == nil && !in.Unassigned {
-		owner = &p.MembershipID
+	// Integrations and public forms always go through the rules; members
+	// opt in with auto_assign (B§7.3, ADR 0007 §2).
+	autoAssign := in.AutoAssign || (p.IsSystem() && in.OwnerMembershipID == nil && in.OwnerTeamID == nil)
+	if autoAssign && (in.OwnerMembershipID != nil || in.OwnerTeamID != nil) {
+		return CreateResult{}, apperr.Field("auto_assign", "Choose an owner or automatic assignment, not both.")
 	}
-	if owner != nil || in.OwnerTeamID != nil {
-		if err := contact.CheckOwner(ctx, tx, p, authorization.LeadUpdate, owner, in.OwnerTeamID); err != nil {
+	if in.AutoAssign && !p.IsSystem() {
+		// Rules hand the lead to someone else, which is assigning.
+		if err := p.Require(authorization.LeadAssign); err != nil {
 			return CreateResult{}, err
 		}
 	}
-	if (owner != nil && *owner != p.MembershipID) || in.OwnerTeamID != nil {
-		if err := p.Require(authorization.LeadAssign); err != nil {
+	var picked assignment.Result
+	owner := in.OwnerMembershipID
+	switch {
+	case autoAssign:
+		srcType := in.SourceType
+		if sourceID != nil {
+			if err := tx.QueryRow(ctx, "SELECT source_type FROM lead_sources WHERE organization_id = $1 AND id = $2", p.OrganizationID, *sourceID).Scan(&srcType); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return CreateResult{}, fmt.Errorf("lead source type: %w", err)
+			}
+		}
+		if srcType == "" {
+			srcType = "manual"
+		}
+		var err error
+		if picked, err = assignment.Pick(ctx, tx, p.OrganizationID, assignment.Lead{SourceType: srcType, Priority: in.Priority}); err != nil {
 			return CreateResult{}, err
+		}
+		if picked.Owner.Valid {
+			owner = &picked.Owner.UUID
+		}
+	case owner == nil && !in.Unassigned && !p.IsSystem():
+		owner = &p.MembershipID
+	}
+	if !autoAssign && (owner != nil || in.OwnerTeamID != nil) {
+		if err := contact.CheckOwner(ctx, tx, p, authorization.LeadUpdate, owner, in.OwnerTeamID); err != nil {
+			return CreateResult{}, err
+		}
+		if (owner != nil && *owner != p.MembershipID) || in.OwnerTeamID != nil {
+			if err := p.Require(authorization.LeadAssign); err != nil {
+				return CreateResult{}, err
+			}
 		}
 	}
 	qual, _, err := loadQualification(ctx, tx, p.OrganizationID)
@@ -200,7 +244,7 @@ func (s *Service) CreateTx(ctx context.Context, tx pgx.Tx, p authorization.Princ
 		return CreateResult{}, err
 	}
 	score, temp := qual.Score(qdata)
-	fields, err := customfield.Validate(ctx, tx, p.OrganizationID, "lead", in.CustomFields, false)
+	fields, err := customfield.Validate(ctx, tx, p.OrganizationID, "lead", in.CustomFields, p.IsSystem())
 	if err != nil {
 		return CreateResult{}, err
 	}
@@ -217,6 +261,10 @@ func (s *Service) CreateTx(ctx context.Context, tx pgx.Tx, p authorization.Princ
 	}
 	qj, _ := json.Marshal(qdata)
 	fj, _ := json.Marshal(fields)
+	if in.Attribution == nil {
+		in.Attribution = map[string]string{}
+	}
+	attr, _ := json.Marshal(in.Attribution)
 	budget := pgtype.Int8{}
 	if in.BudgetMinor != nil {
 		if *in.BudgetMinor < 0 {
@@ -232,18 +280,28 @@ func (s *Service) CreateTx(ctx context.Context, tx pgx.Tx, p authorization.Princ
 		CompanyID: nullUUID(in.CompanyID), SourceID: nullUUID(sourceID), Title: title, Description: text(in.Description),
 		OwnerMembershipID: nullUUID(owner), OwnerTeamID: nullUUID(in.OwnerTeamID), Status: status, Priority: in.Priority, Temperature: temp,
 		Score: score, BudgetMinor: budget, Currency: currency, ProductInterest: text(in.ProductInterest), Requirements: text(in.Requirements),
-		PurchaseTimeframe: text(in.PurchaseTimeframe), NextAction: text(in.NextAction), NextFollowUpAt: follow, QualificationData: qj, CustomFields: fj})
+		PurchaseTimeframe: text(in.PurchaseTimeframe), NextAction: text(in.NextAction), NextFollowUpAt: follow, QualificationData: qj, CustomFields: fj,
+		AssignmentRuleID: picked.RuleID, SlaDueAt: picked.SLADueAt, Attribution: attr})
 	if err := contact.FKError(err); err != nil {
 		return CreateResult{}, err
 	}
 	if err := q.InsertLeadStatusHistory(ctx, salesdb.InsertLeadStatusHistoryParams{ID: ids.New(), OrganizationID: p.OrganizationID, LeadID: row.ID,
-		NewStatus: status, ChangedBy: uuid.NullUUID{UUID: p.MembershipID, Valid: true}, Reason: pgtype.Text{String: "created", Valid: true}}); err != nil {
+		NewStatus: status, ChangedBy: p.Actor(), Reason: pgtype.Text{String: "created", Valid: true}}); err != nil {
 		return CreateResult{}, err
 	}
 	if owner != nil || in.OwnerTeamID != nil {
+		reason := "manual"
+		if autoAssign {
+			reason = "rule:" + picked.RuleName
+		}
 		if err := q.InsertLeadAssignment(ctx, salesdb.InsertLeadAssignmentParams{ID: ids.New(), OrganizationID: p.OrganizationID, LeadID: row.ID,
-			AssignedMembershipID: nullUUID(owner), AssignedTeamID: nullUUID(in.OwnerTeamID), Reason: "manual",
-			AssignedBy: uuid.NullUUID{UUID: p.MembershipID, Valid: true}}); err != nil {
+			AssignedMembershipID: nullUUID(owner), AssignedTeamID: nullUUID(in.OwnerTeamID), Reason: reason,
+			AssignedBy: p.Actor()}); err != nil {
+			return CreateResult{}, err
+		}
+	}
+	if autoAssign {
+		if err := s.afterAutoAssign(ctx, tx, p, row.ID, title, picked); err != nil {
 			return CreateResult{}, err
 		}
 	}
@@ -272,6 +330,25 @@ func (s *Service) CreateTx(ctx context.Context, tx pgx.Tx, p authorization.Princ
 	}
 	res.Lead, err = s.load(ctx, tx, p.OrganizationID, row.ID)
 	return res, err
+}
+
+// afterAutoAssign tells the new owner, starts the SLA timer, or, when no
+// member was free, alerts the people who assign leads.
+func (s *Service) afterAutoAssign(ctx context.Context, tx pgx.Tx, p authorization.Principal, leadID uuid.UUID, title string, picked assignment.Result) error {
+	if !picked.Owner.Valid {
+		body := "No assignment rule matched this lead. Assign it to someone."
+		if picked.Matched {
+			body = "Everyone in \"" + picked.RuleName + "\" is unavailable or at capacity. Assign it to someone."
+		}
+		return assignment.NotifyAssigners(ctx, tx, p.OrganizationID, leadID, "lead.unassigned", "Unassigned lead: "+title, body, "unassigned:"+leadID.String())
+	}
+	if picked.Owner.UUID != p.MembershipID {
+		if err := assignment.Notify(ctx, tx, p.OrganizationID, picked.Owner.UUID, leadID, "lead.assigned", "New lead: "+title,
+			"Assigned to you by "+picked.RuleName+".", "assigned:"+leadID.String()); err != nil {
+			return err
+		}
+	}
+	return assignment.ScheduleSLA(ctx, tx, s.Jobs, p.OrganizationID, leadID, picked.SLADueAt)
 }
 
 func (s *Service) load(ctx context.Context, tx pgx.Tx, orgID, id uuid.UUID) (Lead, error) {
@@ -337,6 +414,10 @@ type ListFilter struct {
 	SourceID, OwnerID, ContactID, TagID  *uuid.UUID
 	Unassigned, Deleted                  bool
 	FollowUpDue                          bool
+	// SourceType filters by channel (website, meta_lead_ads …); SLABreached
+	// keeps leads still waiting after their first-response time.
+	SourceType  string
+	SLABreached bool
 }
 
 func (s *Service) List(ctx context.Context, p authorization.Principal, f ListFilter, page pagination.Params) ([]Lead, string, error) {
@@ -350,7 +431,10 @@ func (s *Service) List(ctx context.Context, p authorization.Principal, f ListFil
 		params := salesdb.ListLeadsParams{OrganizationID: p.OrganizationID, Deleted: f.Deleted, AllVisible: vis.All, OwnerIds: vis.Owners(),
 			TeamIds: vis.Teams(), IncludeUnassigned: p.Can(authorization.LeadAssign), SourceID: nullUUID(f.SourceID),
 			OwnerMembershipID: nullUUID(f.OwnerID), Unassigned: f.Unassigned, ContactID: nullUUID(f.ContactID), TagID: nullUUID(f.TagID),
-			RowLimit: int32(page.Limit + 1)}
+			RowLimit: int32(page.Limit + 1), SlaBreached: f.SLABreached}
+		if f.SourceType != "" {
+			params.SourceType = pgtype.Text{String: f.SourceType, Valid: true}
+		}
 		for v, dst := range map[string]*pgtype.Text{f.Status: &params.Status, f.Temperature: &params.Temperature, f.Priority: &params.Priority, strings.TrimSpace(f.Query): &params.Q} {
 			if v != "" {
 				*dst = pgtype.Text{String: v, Valid: true}
@@ -380,7 +464,8 @@ func (s *Service) List(ctx context.Context, p authorization.Principal, f ListFil
 				NextFollowUpAt: r.NextFollowUpAt, QualificationData: r.QualificationData, CustomFields: r.CustomFields,
 				DisqualificationReason: r.DisqualificationReason, FirstResponseAt: r.FirstResponseAt, LastActivityAt: r.LastActivityAt,
 				QualifiedAt: r.QualifiedAt, ConvertedAt: r.ConvertedAt, ConvertedDealID: r.ConvertedDealID, Version: r.Version,
-				DeletedAt: r.DeletedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
+				DeletedAt: r.DeletedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+				AssignmentRuleID: r.AssignmentRuleID, SlaDueAt: r.SlaDueAt, SlaBreachedAt: r.SlaBreachedAt, Attribution: r.Attribution})
 			l.ContactName, l.SourceName, l.SourceType, l.OwnerName = r.ContactName, textPtr(r.SourceName), textPtr(r.SourceType), textPtr(r.OwnerName)
 			out = append(out, l)
 		}
@@ -523,7 +608,8 @@ func stateOf(r salesdb.Lead) state {
 // apply writes state and records status history, activity and events.
 func apply(ctx context.Context, tx pgx.Tx, p authorization.Principal, before salesdb.Lead, st state, reason, eventType, description string) (salesdb.Lead, error) {
 	q := salesdb.New(tx)
-	if st.status == "contacted" && !st.firstResponse.Valid {
+	// Any progress past assignment means someone responded; this also stops the SLA timer.
+	if st.status != "new" && st.status != "assigned" && !st.firstResponse.Valid {
 		st.firstResponse = pgtype.Timestamptz{Time: time.Now(), Valid: true}
 	}
 	if st.status == "qualified" && !st.qualifiedAt.Valid {
@@ -539,7 +625,7 @@ func apply(ctx context.Context, tx pgx.Tx, p authorization.Principal, before sal
 	if st.status != before.Status {
 		if err := q.InsertLeadStatusHistory(ctx, salesdb.InsertLeadStatusHistoryParams{ID: ids.New(), OrganizationID: p.OrganizationID, LeadID: before.ID,
 			PreviousStatus: pgtype.Text{String: before.Status, Valid: true}, NewStatus: st.status,
-			ChangedBy: uuid.NullUUID{UUID: p.MembershipID, Valid: true}, Reason: text(&reason)}); err != nil {
+			ChangedBy: p.Actor(), Reason: text(&reason)}); err != nil {
 			return row, err
 		}
 		if _, err := events.Append(ctx, tx, events.Event{OrganizationID: p.OrganizationID, Type: "lead.status_changed", AggregateType: "lead",
@@ -641,9 +727,18 @@ func (s *Service) assignTx(ctx context.Context, tx pgx.Tx, p authorization.Princ
 	if err != nil {
 		return updated, err
 	}
+	if updated.SlaDueAt.Valid && st.owner != row.OwnerMembershipID {
+		// A person chose the owner: the rule's reply timer no longer applies,
+		// and its pending job finds no deadline and does nothing.
+		if _, err := tx.Exec(ctx, "UPDATE leads SET sla_due_at = NULL, sla_breached_at = NULL, assignment_rule_id = NULL WHERE organization_id = $1 AND id = $2",
+			p.OrganizationID, id); err != nil {
+			return updated, err
+		}
+		updated.SlaDueAt, updated.SlaBreachedAt, updated.AssignmentRuleID = pgtype.Timestamptz{}, pgtype.Timestamptz{}, uuid.NullUUID{}
+	}
 	if err := salesdb.New(tx).InsertLeadAssignment(ctx, salesdb.InsertLeadAssignmentParams{ID: ids.New(), OrganizationID: p.OrganizationID, LeadID: id,
 		PreviousMembershipID: row.OwnerMembershipID, AssignedMembershipID: st.owner, AssignedTeamID: st.team, Reason: orDefault(in.Reason, "manual"),
-		AssignedBy: uuid.NullUUID{UUID: p.MembershipID, Valid: true}}); err != nil {
+		AssignedBy: p.Actor()}); err != nil {
 		return updated, err
 	}
 	err = audit.Record(ctx, tx, audit.Entry{OrganizationID: p.OrganizationID, ActorType: audit.ActorUser, ActorID: p.UserID, Action: "lead.reassigned",
@@ -915,6 +1010,9 @@ func fromRow(r salesdb.Lead) Lead {
 	}
 	l.NextFollowUpAt, l.FirstResponseAt, l.QualifiedAt = timePtr(r.NextFollowUpAt), timePtr(r.FirstResponseAt), timePtr(r.QualifiedAt)
 	l.ConvertedAt, l.DeletedAt = timePtr(r.ConvertedAt), timePtr(r.DeletedAt)
+	l.SLADueAt, l.SLABreachedAt = timePtr(r.SlaDueAt), timePtr(r.SlaBreachedAt)
+	l.Attribution = map[string]string{}
+	_ = json.Unmarshal(r.Attribution, &l.Attribution)
 	return l
 }
 
@@ -980,4 +1078,25 @@ func orDefault(s, d string) string {
 func mustJSON(v any) json.RawMessage {
 	b, _ := json.Marshal(v)
 	return b
+}
+
+// RecordResponseTx marks a member's first reply to the contact (a WhatsApp
+// message, say): a new or assigned lead becomes contacted, which records
+// first_response_at and stops the reply timer (ADR 0008 §4). Later replies
+// and leads already past that point are left alone.
+func (s *Service) RecordResponseTx(ctx context.Context, tx pgx.Tx, p authorization.Principal, id uuid.UUID, channel string) error {
+	row, err := salesdb.New(tx).LockLead(ctx, salesdb.LockLeadParams{OrganizationID: p.OrganizationID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if row.FirstResponseAt.Valid || row.DeletedAt.Valid || (row.Status != "new" && row.Status != "assigned") {
+		return nil
+	}
+	st := stateOf(row)
+	st.status = "contacted"
+	_, err = apply(ctx, tx, p, row, st, "Replied on "+channel, "lead.status_changed", "Replied on "+channel)
+	return err
 }

@@ -34,6 +34,13 @@ import (
 
 const webOrigin = "http://localhost:3000"
 
+// Meta app settings for the fake Graph server (acquisition_test.go).
+const (
+	testMetaAppID  = "test-app"
+	testMetaSecret = "test-app-secret"
+	testMetaVerify = "test-verify-token"
+)
+
 var fastHasher = security.Hasher{Params: security.Argon2Params{MemoryKiB: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32}}
 
 var quiet = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
@@ -89,7 +96,8 @@ func newStack(t *testing.T, e *env) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	services, err := app.New(e.app, inserter, quiet, app.Config{Hasher: fastHasher, SessionTTL: time.Hour, WebBaseURL: webOrigin})
+	services, err := app.New(e.app, inserter, quiet, app.Config{Hasher: fastHasher, SessionTTL: time.Hour, WebBaseURL: webOrigin,
+		MetaAppID: testMetaAppID, MetaAppSecret: testMetaSecret, MetaVerifyToken: testMetaVerify})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +184,9 @@ type client struct {
 
 func newClient(t *testing.T, srv *httptest.Server) *client {
 	jar, _ := cookiejar.New(nil)
-	return &client{t: t, base: srv.URL, http: &http.Client{Jar: jar}}
+	// Redirects (the Meta OAuth callback) are inspected, not followed.
+	return &client{t: t, base: srv.URL, http: &http.Client{Jar: jar,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 type response struct {

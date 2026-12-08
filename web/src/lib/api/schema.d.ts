@@ -327,6 +327,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/integrations/meta/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** OAuth return from Facebook; redirects to the integrations settings page */
+        get: operations["metaCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/invitations/{token}": {
         parameters: {
             query?: never;
@@ -464,6 +481,42 @@ export interface paths {
         head?: never;
         /** Edit, reschedule or cancel an appointment */
         patch: operations["taskUpdateAppointment"];
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/assignment-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assignment rules in priority order */
+        get: operations["assignmentList"];
+        put?: never;
+        /** Create an assignment rule (owners and admins) */
+        post: operations["assignmentCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/assignment-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an assignment rule */
+        delete: operations["assignmentDelete"];
+        options?: never;
+        head?: never;
+        /** Replace an assignment rule and its members */
+        patch: operations["assignmentUpdate"];
         trace?: never;
     };
     "/v1/organizations/{organization_id}/audit-logs": {
@@ -830,6 +883,190 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{organization_id}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List conversations visible to the caller, most recent first
+         * @description `view` is `active` (default: open and pending), `resolved`, `snoozed` or `all`. `mine`, `unassigned` and `unread` narrow the list; `q` searches the contact's name and number. Agents see conversations assigned to them; holders of conversation.assign also see unassigned ones.
+         */
+        get: operations["conversationList"];
+        put?: never;
+        /**
+         * Message a contact first, with an approved template (conversation.reply)
+         * @description Reuses the contact's conversation on that number if there is one. 409 INTEGRATION_DISCONNECTED when the number is disconnected or needs reauthorization.
+         */
+        post: operations["conversationStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a conversation
+         * @description `window_expires_at` is when free-form replies stop being allowed (24 hours after the customer's last message); null means only templates can be sent.
+         */
+        get: operations["conversationGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/conversations/{conversation_id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign to a member, or unassign with null (conversation.assign) */
+        post: operations["conversationAssign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Messages, newest first; the cursor pages back in time */
+        get: operations["conversationMessages"];
+        put?: never;
+        /**
+         * Send a text, template or attachment (conversation.reply)
+         * @description Queues the message (status `queued`) and returns 202; delivery updates arrive as `message.updated` events. Send JSON with `text` or `template`, or multipart with `file` (JPEG, PNG, PDF, Word, Excel or text, at most 5 MB) and an optional `text` caption. Free-form messages more than 24 hours after the customer last wrote are refused with 409 MESSAGE_POLICY_VIOLATION. The same `client_message_id` returns the already queued message. A send whose outcome WhatsApp didn't confirm ends `unknown` and is never resent automatically.
+         */
+        post: operations["conversationSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/conversations/{conversation_id}/messages/{message_id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a message's attachment */
+        get: operations["conversationMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/conversations/{conversation_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the conversation read */
+        post: operations["conversationRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/conversations/{conversation_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve, reopen, mark pending or snooze until a time (conversation.reply) */
+        post: operations["conversationStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/conversations/{conversation_id}/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Approved templates usable in this conversation */
+        get: operations["conversationTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/conversations/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unread conversations for the sidebar badge */
+        get: operations["conversationCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/conversations/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Connected numbers and their approved templates, for messaging a contact first (conversation.reply) */
+        get: operations["conversationStartOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{organization_id}/custom-fields": {
         parameters: {
             query?: never;
@@ -1022,6 +1259,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{organization_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live updates (server-sent events)
+         * @description A `text/event-stream` of invalidation hints for what the member may see: `conversation.updated`, `message.created`, `message.updated` and `notification.created`. Each event's `data` is JSON `{type, resource_type, resource_id, data, at}` with IDs only, never message content; refetch the resource. Reconnect with `Last-Event-ID` (or `?last_event_id=`) to replay up to an hour of missed events. A comment heartbeat arrives every 25 s, and the stream ends when the caller loses access.
+         */
+        get: operations["streamEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/{organization_id}/exports": {
         parameters: {
             query?: never;
@@ -1103,6 +1360,179 @@ export interface paths {
         put?: never;
         /** Preview a CSV: headers, sample rows and suggested mapping */
         post: operations["dataioPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Connected integrations and their health; never returns credentials */
+        get: operations["integrationList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations/{integration_id}/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Disconnect an integration and delete its stored credentials */
+        post: operations["integrationDisconnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Meta pages, lead forms and field mapping targets */
+        get: operations["metaOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations/meta/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start connecting Meta Lead Ads; returns the Facebook authorization URL */
+        post: operations["metaConnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations/meta/forms/{form_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Enable a Meta lead form and map its questions to CRM fields */
+        patch: operations["metaUpdateForm"];
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations/meta/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh pages and lead forms from Meta */
+        post: operations["metaSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Connected WhatsApp numbers, synced templates and Embedded Signup settings (integration.manage) */
+        get: operations["whatsappOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations/whatsapp/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect a number with a system-user token (integration.manage)
+         * @description Verifies the token, that the number belongs to the WhatsApp Business Account and subscribes the app to its webhooks. A number already connected to another organization is a 409.
+         */
+        post: operations["whatsappConnect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations/whatsapp/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish Embedded Signup with the code from Meta's dialog (integration.manage) */
+        post: operations["whatsappSignup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/integrations/whatsapp/templates/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh message templates from Meta (integration.manage) */
+        post: operations["whatsappSync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1221,7 +1651,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List and filter leads (record scope applies) */
+        /**
+         * List and filter leads (record scope applies)
+         * @description `sla_breached=true` lists leads that are currently past their reply time and unanswered. A lead reassigned after a missed reply time starts a new timer and leaves this list; the escalation stays in its assignment history.
+         */
         get: operations["leadList"];
         put?: never;
         /** Create a lead; an inline contact resolves to an existing match (T004) */
@@ -1981,6 +2414,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/organizations/{organization_id}/web-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Website lead forms */
+        get: operations["webformList"];
+        put?: never;
+        /** Create a website lead form */
+        post: operations["webformCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/web-forms/{form_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A website lead form */
+        get: operations["webformGet"];
+        put?: never;
+        post?: never;
+        /** Delete a website lead form; its public link stops working */
+        delete: operations["webformDelete"];
+        options?: never;
+        head?: never;
+        /** Update a website lead form */
+        patch: operations["webformUpdate"];
+        trace?: never;
+    };
+    "/v1/organizations/{organization_id}/web-forms/{form_id}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Submissions to a form, newest first */
+        get: operations["webformSubmissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/forms/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A published form, for the hosted page and the embed script */
+        get: operations["webformPublicForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/forms/{key}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a website form; creates an attributed, auto-assigned lead */
+        post: operations["webformSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/system": {
         parameters: {
             query?: never;
@@ -1992,6 +2513,24 @@ export interface paths {
         get: operations["getSystem"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/webhooks/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Provider subscription handshake (Meta hub.challenge) */
+        get: operations["integrationChallenge"];
+        put?: never;
+        /** Signed provider webhook; verified and stored before acknowledgment */
+        post: operations["integrationReceive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2034,6 +2573,22 @@ export interface components {
             timezone: string;
             title: string;
             version: number;
+        };
+        AssignmentMemberInput: {
+            max_open_leads?: number;
+            /** Format: uuid */
+            membership_id: string;
+        };
+        AssignmentRuleInput: {
+            active?: boolean;
+            conditions?: components["schemas"]["ConditionsInput"];
+            expected_version?: number;
+            members: components["schemas"]["AssignmentMemberInput"][];
+            name: string;
+            priority?: number;
+            sla_action?: string;
+            sla_minutes?: number;
+            strategy: string;
         };
         AuditLog: {
             action: string;
@@ -2120,6 +2675,17 @@ export interface components {
             registration_number?: string;
             size_range?: string;
             website?: string;
+        };
+        Conditions: {
+            priorities: string[];
+            source_types: string[];
+        };
+        ConditionsInput: {
+            priorities?: string[];
+            source_types?: string[];
+        };
+        ConnectResult: {
+            authorize_url: string;
         };
         Consent: {
             /** Format: date-time */
@@ -2270,10 +2836,74 @@ export interface components {
             owner_team_id?: string;
             source_type?: string;
         };
+        Conversation: {
+            /** Format: uuid */
+            assigned_membership_id: string | null;
+            assignee_name: string | null;
+            business_number: string;
+            channel: string;
+            /** Format: uuid */
+            contact_id: string;
+            contact_name: string;
+            customer_address: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_message_at: string;
+            last_message_direction: string | null;
+            last_message_preview: string;
+            /** Format: uuid */
+            lead_id: string | null;
+            /** Format: uuid */
+            number_id: string;
+            /** Format: date-time */
+            snoozed_until: string | null;
+            status: string;
+            unread_count: number;
+            version: number;
+            /** Format: date-time */
+            window_expires_at: string | null;
+        };
+        ConversationAssignInput: {
+            expected_version: number;
+            /** Format: uuid */
+            membership_id?: string;
+        };
+        ConversationSendInput: {
+            client_message_id?: string;
+            /** Format: uuid */
+            reply_to_id?: string;
+            template?: components["schemas"]["ConversationTemplateInput"];
+            text?: string;
+        };
+        ConversationStartInput: {
+            client_message_id?: string;
+            /** Format: uuid */
+            contact_id: string;
+            /** Format: uuid */
+            number_id?: string;
+            template: components["schemas"]["ConversationTemplateInput"];
+        };
+        ConversationStatusInput: {
+            expected_version: number;
+            /** Format: date-time */
+            snoozed_until?: string;
+            /** @enum {string} */
+            status: "open" | "pending_customer" | "pending_internal" | "snoozed" | "resolved";
+        };
+        ConversationTemplateInput: {
+            language: string;
+            name: string;
+            params?: string[];
+        };
         ConvertResult: {
             created: boolean;
             deal: components["schemas"]["Deal"];
             lead: components["schemas"]["Lead"];
+        };
+        Counts: {
+            unread_mine: number;
+            unread_unassigned: number;
         };
         CustomfieldDefinition: {
             data_type: string;
@@ -2464,6 +3094,63 @@ export interface components {
             row_count: number;
             status: string;
         };
+        Field: {
+            key: string;
+            label: string;
+            maps_to?: string;
+            options?: string[];
+            placeholder?: string;
+            required: boolean;
+            type: string;
+        };
+        FieldInput: {
+            key?: string;
+            label?: string;
+            maps_to?: string;
+            options?: string[];
+            placeholder?: string;
+            required?: boolean;
+            type?: string;
+        };
+        Form: {
+            active: boolean;
+            allowed_origins: string[];
+            consent_text: string | null;
+            /** Format: date-time */
+            created_at: string;
+            description: string;
+            fields: components["schemas"]["Field"][];
+            hosted_url: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            public_key: string;
+            redirect_url: string | null;
+            submissions_count: number;
+            submit_label: string;
+            success_message: string;
+            tags: string[];
+            title: string;
+            /** Format: date-time */
+            updated_at: string;
+            version: number;
+        };
+        FormView: {
+            enabled: boolean;
+            form_id: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            last_reconciled_at: string | null;
+            leads_received: number;
+            mapping: {
+                [key: string]: string;
+            };
+            name: string;
+            questions: components["schemas"]["Question"][];
+            status: string;
+            version: number;
+        };
         Identity: {
             display_value: string;
             /** Format: uuid */
@@ -2518,6 +3205,22 @@ export interface components {
             total_rows: number;
             updated_rows: number;
         };
+        Integration: {
+            connected_by_name: string | null;
+            /** Format: date-time */
+            created_at: string;
+            display_name: string;
+            external_account_id: string | null;
+            /** Format: uuid */
+            id: string;
+            last_error: string | null;
+            /** Format: date-time */
+            last_synced_at: string | null;
+            provider: string;
+            status: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
         Invitation: {
             /** Format: date-time */
             created_at: string;
@@ -2540,6 +3243,9 @@ export interface components {
             role_name: string;
         };
         Lead: {
+            attribution: {
+                [key: string]: string;
+            };
             /** @description Integer amount in minor units (cents) */
             budget_minor: string | null;
             /** Format: uuid */
@@ -2583,6 +3289,10 @@ export interface components {
             qualified_at: string | null;
             requirements: string | null;
             score: number;
+            /** Format: date-time */
+            sla_breached_at: string | null;
+            /** Format: date-time */
+            sla_due_at: string | null;
             /** Format: uuid */
             source_id: string | null;
             source_name?: string | null;
@@ -2640,6 +3350,7 @@ export interface components {
             value_minor?: string;
         };
         LeadCreateInput: {
+            auto_assign?: boolean;
             /** @description Integer amount in minor units (cents) */
             budget_minor?: string;
             /** Format: uuid */
@@ -2740,6 +3451,12 @@ export interface components {
             source_id?: string;
             title?: string;
         };
+        Media: {
+            filename?: string;
+            mime_type: string;
+            size?: number;
+            status: string;
+        };
         Member: {
             /** Format: date-time */
             created_at: string;
@@ -2756,11 +3473,41 @@ export interface components {
             user_id: string;
             version: number;
         };
+        Message: {
+            body: string;
+            /** Format: uuid */
+            conversation_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            delivered_at: string | null;
+            direction: string;
+            error_code: string | null;
+            error_detail: string | null;
+            /** Format: uuid */
+            id: string;
+            media: components["schemas"]["Media"] | null;
+            message_type: string;
+            /** Format: date-time */
+            read_at: string | null;
+            sender_name: string | null;
+            /** Format: date-time */
+            sent_at: string | null;
+            status: string;
+            template_name: string | null;
+        };
         Meta: {
             has_more?: boolean;
             limit?: number;
             next_cursor?: string;
             request_id?: string;
+        };
+        MetaFormInput: {
+            enabled?: boolean;
+            expected_version: number;
+            mapping?: {
+                [key: string]: string;
+            };
         };
         MfaChallenge: {
             challenge_token: string;
@@ -2783,6 +3530,24 @@ export interface components {
         NotificationList: {
             items: components["schemas"]["Notification"][];
             unread_count: number;
+        };
+        NumberTemplates: {
+            business_number: string;
+            /** Format: uuid */
+            number_id: string;
+            templates: components["schemas"]["Template"][];
+            verified_name: string;
+        };
+        NumberView: {
+            active: boolean;
+            display_phone_number: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            integration_id: string;
+            integration_status: string;
+            quality_rating: string | null;
+            verified_name: string;
         };
         Organization: {
             country_code: string;
@@ -2860,6 +3625,19 @@ export interface components {
             manager_membership_id?: string;
             name?: string;
         };
+        Overview: {
+            configured: boolean;
+            pages: components["schemas"]["PageView"][];
+            targets: string[];
+        };
+        PageView: {
+            forms: components["schemas"]["FormView"][];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            page_id: string;
+            subscribed: boolean;
+        };
         Permission: {
             code: string;
             description: string;
@@ -2924,6 +3702,23 @@ export interface components {
             /** @example /errors/validation-error */
             type: string;
         };
+        PublicField: {
+            key: string;
+            label: string;
+            options?: string[];
+            placeholder?: string;
+            required: boolean;
+            type: string;
+        };
+        PublicForm: {
+            business_name: string;
+            consent_text: string | null;
+            description: string;
+            fields: components["schemas"]["PublicField"][];
+            submit_label: string;
+            success_message: string;
+            title: string;
+        };
         Qualification: {
             fields: components["schemas"]["QualificationField"][];
             framework: string;
@@ -2948,6 +3743,11 @@ export interface components {
         };
         QualificationResponse: components["schemas"]["Qualification"] & {
             templates: string[];
+        };
+        Question: {
+            key: string;
+            label: string;
+            type: string;
         };
         RecoveryCodes: {
             recovery_codes: string[];
@@ -2977,6 +3777,31 @@ export interface components {
             message: string;
             row: number;
         };
+        Rule: {
+            active: boolean;
+            conditions: components["schemas"]["Conditions"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            id: string;
+            members: components["schemas"]["RuleMember"][];
+            name: string;
+            priority: number;
+            sla_action: string;
+            sla_minutes: number | null;
+            strategy: string;
+            /** Format: date-time */
+            updated_at: string;
+            version: number;
+        };
+        RuleMember: {
+            active: boolean;
+            full_name: string;
+            max_open_leads: number | null;
+            /** Format: uuid */
+            membership_id: string;
+            open_leads: number;
+        };
         Session: {
             /** Format: date-time */
             created_at: string;
@@ -2993,6 +3818,10 @@ export interface components {
         SettingsResponse: components["schemas"]["OrganizationSettings"] & {
             version: number;
         };
+        SignupConfig: {
+            app_id: string;
+            config_id: string;
+        };
         Stage: {
             color: string;
             /** Format: uuid */
@@ -3003,6 +3832,30 @@ export interface components {
             required_fields: string[];
             rotting_days: number | null;
             stage_type: string;
+        };
+        StartResult: {
+            conversation: components["schemas"]["Conversation"];
+            message: components["schemas"]["Message"];
+        };
+        Submission: {
+            /** Format: uuid */
+            contact_id: string | null;
+            contact_name: string | null;
+            /** Format: date-time */
+            created_at: string;
+            data: {
+                [key: string]: string;
+            };
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            lead_id: string | null;
+            lead_title: string | null;
+            page_url: string | null;
+        };
+        SubmitResult: {
+            message: string;
+            redirect_url: string | null;
         };
         System: {
             /** @constant */
@@ -3137,6 +3990,14 @@ export interface components {
             membership_id: string;
             role_key: string;
         };
+        Template: {
+            body: string;
+            category: string;
+            language: string;
+            name: string;
+            params: number;
+            status: string;
+        };
         TimelineItem: {
             /** Format: uuid */
             actor_membership_id: string | null;
@@ -3175,6 +4036,50 @@ export interface components {
             role_name: string;
             slug: string;
             status: string;
+        };
+        WebformInput: {
+            active?: boolean;
+            allowed_origins?: string[];
+            consent_text?: string;
+            description?: string;
+            expected_version?: number;
+            fields: components["schemas"]["FieldInput"][];
+            name: string;
+            redirect_url?: string;
+            submit_label?: string;
+            success_message?: string;
+            tags?: string[];
+            title?: string;
+        };
+        WebformSubmitInput: {
+            consent?: boolean;
+            fields?: {
+                [key: string]: string;
+            };
+            fill_ms?: number;
+            page_url?: string;
+            referrer?: string;
+            submission_id?: string;
+            utm?: {
+                [key: string]: string;
+            };
+            website?: string;
+        };
+        WhatsappConnectInput: {
+            access_token: string;
+            phone_number_id: string;
+            waba_id: string;
+        };
+        WhatsappOverview: {
+            numbers: components["schemas"]["NumberView"][];
+            signup: components["schemas"]["SignupConfig"] | null;
+            templates: components["schemas"]["Template"][];
+            webhook_path: string;
+        };
+        WhatsappSignupInput: {
+            code: string;
+            phone_number_id: string;
+            waba_id: string;
         };
     };
     responses: {
@@ -3719,6 +4624,32 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    metaCallback: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back to settings with `meta=connected`, or `meta=error&reason=` one of `cancelled`, `expired`, `forbidden`, `permissions`, `page_taken` (connected, but pages already linked to another workspace were left out) or `failed`. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     organizationPreviewInvitation: {
         parameters: {
             query?: never;
@@ -4058,6 +4989,135 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["Appointment"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    assignmentList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Rule"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    assignmentCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentRuleInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Rule"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    assignmentDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    assignmentUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentRuleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Rule"];
                         meta: components["schemas"]["Meta"];
                     };
                 };
@@ -5012,6 +6072,409 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    conversationList: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from meta.next_cursor */
+                cursor?: components["parameters"]["Cursor"];
+                contact_id?: string;
+                q?: string;
+                view?: string;
+            };
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Conversation"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationStartInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StartResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Conversation"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationAssign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationAssignInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Conversation"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationMessages: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from meta.next_cursor */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Message"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationSendInput"];
+                "multipart/form-data": {
+                    client_message_id?: string;
+                    /** Format: binary */
+                    file: string;
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Message"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                conversation_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, with its stored content type */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationStatusInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Conversation"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Template"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Counts"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    conversationStartOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["NumberTemplates"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     customfieldList: {
         parameters: {
             query?: {
@@ -5563,6 +7026,35 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    streamEvents: {
+        parameters: {
+            query?: {
+                last_event_id?: string;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     dataioListExports: {
         parameters: {
             query?: never;
@@ -5801,6 +7293,319 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    integrationList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Integration"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    integrationDisconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                integration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    metaOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Overview"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    metaConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ConnectResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    metaUpdateForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                form_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetaFormInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["FormView"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    metaSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Overview"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    whatsappOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsappOverview"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    whatsappConnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatsappConnectInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsappOverview"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    whatsappSignup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatsappSignupInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsappOverview"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    whatsappSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["WhatsappOverview"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
@@ -6104,7 +7909,9 @@ export interface operations {
                 owner_membership_id?: string;
                 priority?: string;
                 q?: string;
+                sla_breached?: string;
                 source_id?: string;
+                source_type?: string;
                 status?: string;
                 tag_id?: string;
                 temperature?: string;
@@ -8189,6 +9996,262 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    webformList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Form"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    webformCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebformInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Form"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    webformGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                form_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Form"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    webformDelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                form_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    webformUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                form_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebformInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Form"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    webformSubmissions: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque cursor from meta.next_cursor */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                organization_id: components["parameters"]["OrganizationID"];
+                form_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Submission"][];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    webformPublicForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PublicForm"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    webformSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WebformSubmitInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SubmitResult"];
+                        meta: components["schemas"]["Meta"];
+                    };
+                };
+            };
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     getSystem: {
         parameters: {
             query?: never;
@@ -8207,6 +10270,69 @@ export interface operations {
                     "application/json": components["schemas"]["SystemEnvelope"];
                 };
             };
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    integrationChallenge: {
+        parameters: {
+            query?: {
+                "hub.mode"?: string;
+                "hub.verify_token"?: string;
+                "hub.challenge"?: string;
+            };
+            header?: never;
+            path: {
+                provider: "meta" | "whatsapp";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The challenge, echoed as text/plain */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    integrationReceive: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Hub-Signature-256": string;
+            };
+            path: {
+                provider: "meta" | "whatsapp";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Stored (or already stored); processing continues asynchronously */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

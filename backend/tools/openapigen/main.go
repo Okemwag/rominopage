@@ -2,7 +2,7 @@
 // contract cannot drift from the handlers (ADR 0006).
 //
 // It type-checks ./internal/..., reads every route registered in a
-// PublicRoutes, UserRoutes or TenantRoutes method, and derives each
+// PublicRoutes, ExternalRoutes, UserRoutes or TenantRoutes method, and derives each
 // operation's path parameters, query parameters, request body and responses
 // from the handler: Decode[T] / validation.DecodeJSON for bodies, kit.Reply,
 // kit.List, respond.Data, respond.List and WriteHeader for responses. Schemas
@@ -39,6 +39,8 @@ var prefixes = map[string]string{
 	"PublicRoutes": "/v1",
 	"UserRoutes":   "/v1",
 	"TenantRoutes": "/v1/organizations/{organization_id}",
+	// Unauthenticated provider webhooks and public website forms (ADR 0007).
+	"ExternalRoutes": "/v1",
 }
 
 type obj = map[string]any
@@ -184,7 +186,7 @@ func (g *gen) routes(p *packages.Package, fd *ast.FuncDecl, prefix string, paths
 			err = fmt.Errorf("%s %s: can't resolve the handler", strings.ToUpper(method), path)
 			return false
 		}
-		op := g.operation(p, h, fd.Name.Name == "PublicRoutes", method, path, call.Args[1])
+		op := g.operation(p, h, fd.Name.Name == "PublicRoutes" || fd.Name.Name == "ExternalRoutes", method, path, call.Args[1])
 		item := asObj(paths[path])
 		item[method] = op
 		paths[path] = item
@@ -263,7 +265,7 @@ func (g *gen) operation(p *packages.Package, fd *ast.FuncDecl, public bool, meth
 			continue
 		}
 		schema := obj{"type": "string", "format": "uuid"}
-		if m[1] == "token" {
+		if m[1] == "token" || m[1] == "key" || m[1] == "provider" {
 			schema = obj{"type": "string"}
 		}
 		params = append(params, obj{"name": m[1], "in": "path", "required": true, "schema": schema})
@@ -392,7 +394,8 @@ func (g *gen) scan(p *packages.Package, fd *ast.FuncDecl, f *facts, seen map[*as
 		case fn.Name() == "List" && strings.HasSuffix(path, "/http/respond") && typeArgs != nil:
 			f.add(200, typeArgs.At(0), true)
 			f.paged = true
-		case fn.Name() == "Page" && strings.HasSuffix(path, "/http/kit"):
+		case fn.Name() == "Page" && strings.HasSuffix(path, "/http/kit"),
+			fn.Name() == "Parse" && strings.HasSuffix(path, "/platform/pagination"):
 			f.paged = true
 		case fn.Name() == "QueryID" && strings.HasSuffix(path, "/http/kit") && len(call.Args) == 2:
 			f.queryParam(call.Args[1], obj{"type": "string", "format": "uuid"})

@@ -24,3 +24,8 @@ export const useUIStore = create<UIState>()(
 export const useLastOrganization = create<{ last?: string; setLast: (slug: string) => void }>()(
     persist((set) => ({ last: undefined, setLast: (slug) => set({ last: slug }) }), { name: "salesflow-last-org", storage: createJSONStorage(() => localStorage) }),
 );
+
+/** Organizations whose dashboard setup checklist was hidden on this device. */
+export const useChecklistStore = create<{ hidden: string[]; hide: (orgId: string) => void }>()(
+    persist((set) => ({ hidden: [], hide: (orgId) => set((s) => ({ hidden: [...new Set([...s.hidden, orgId])] })) }), { name: "salesflow-checklist", storage: createJSONStorage(() => localStorage), skipHydration: true }),
+);

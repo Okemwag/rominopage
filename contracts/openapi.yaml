@@ -131,6 +131,54 @@ components:
         - title
         - version
       type: object
+    AssignmentMemberInput:
+      additionalProperties: false
+      properties:
+        max_open_leads:
+          maximum: 100000
+          minimum: 1
+          type: integer
+        membership_id:
+          format: uuid
+          type: string
+      required:
+        - membership_id
+      type: object
+    AssignmentRuleInput:
+      additionalProperties: false
+      properties:
+        active:
+          type: boolean
+        conditions:
+          $ref: '#/components/schemas/ConditionsInput'
+        expected_version:
+          type: integer
+        members:
+          items:
+            $ref: '#/components/schemas/AssignmentMemberInput'
+          maxItems: 100
+          minItems: 1
+          type: array
+        name:
+          maxLength: 100
+          type: string
+        priority:
+          maximum: 10000
+          minimum: 0
+          type: integer
+        sla_action:
+          type: string
+        sla_minutes:
+          maximum: 10080
+          minimum: 1
+          type: integer
+        strategy:
+          type: string
+      required:
+        - members
+        - name
+        - strategy
+      type: object
     AuditLog:
       properties:
         action:
@@ -375,6 +423,39 @@ components:
           type: string
       required:
         - name
+      type: object
+    Conditions:
+      properties:
+        priorities:
+          items:
+            type: string
+          type: array
+        source_types:
+          items:
+            type: string
+          type: array
+      required:
+        - priorities
+        - source_types
+      type: object
+    ConditionsInput:
+      additionalProperties: false
+      properties:
+        priorities:
+          items:
+            type: string
+          type: array
+        source_types:
+          items:
+            type: string
+          type: array
+      type: object
+    ConnectResult:
+      properties:
+        authorize_url:
+          type: string
+      required:
+        - authorize_url
       type: object
     Consent:
       properties:
@@ -784,6 +865,170 @@ components:
       required:
         - expected_version
       type: object
+    Conversation:
+      properties:
+        assigned_membership_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        assignee_name:
+          type:
+            - string
+            - "null"
+        business_number:
+          type: string
+        channel:
+          type: string
+        contact_id:
+          format: uuid
+          type: string
+        contact_name:
+          type: string
+        customer_address:
+          type: string
+        id:
+          format: uuid
+          type: string
+        last_message_at:
+          format: date-time
+          type: string
+        last_message_direction:
+          type:
+            - string
+            - "null"
+        last_message_preview:
+          type: string
+        lead_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        number_id:
+          format: uuid
+          type: string
+        snoozed_until:
+          format: date-time
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+        unread_count:
+          type: integer
+        version:
+          type: integer
+        window_expires_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+      required:
+        - assigned_membership_id
+        - assignee_name
+        - business_number
+        - channel
+        - contact_id
+        - contact_name
+        - customer_address
+        - id
+        - last_message_at
+        - last_message_direction
+        - last_message_preview
+        - lead_id
+        - number_id
+        - snoozed_until
+        - status
+        - unread_count
+        - version
+        - window_expires_at
+      type: object
+    ConversationAssignInput:
+      additionalProperties: false
+      properties:
+        expected_version:
+          minimum: 1
+          type: integer
+        membership_id:
+          format: uuid
+          type: string
+      required:
+        - expected_version
+      type: object
+    ConversationSendInput:
+      additionalProperties: false
+      properties:
+        client_message_id:
+          maxLength: 100
+          minLength: 8
+          type: string
+        reply_to_id:
+          format: uuid
+          type: string
+        template:
+          $ref: '#/components/schemas/ConversationTemplateInput'
+        text:
+          maxLength: 4096
+          type: string
+      type: object
+    ConversationStartInput:
+      additionalProperties: false
+      properties:
+        client_message_id:
+          maxLength: 100
+          minLength: 8
+          type: string
+        contact_id:
+          format: uuid
+          type: string
+        number_id:
+          format: uuid
+          type: string
+        template:
+          $ref: '#/components/schemas/ConversationTemplateInput'
+      required:
+        - contact_id
+        - template
+      type: object
+    ConversationStatusInput:
+      additionalProperties: false
+      properties:
+        expected_version:
+          minimum: 1
+          type: integer
+        snoozed_until:
+          format: date-time
+          type: string
+        status:
+          enum:
+            - open
+            - pending_customer
+            - pending_internal
+            - snoozed
+            - resolved
+          type: string
+      required:
+        - expected_version
+        - status
+      type: object
+    ConversationTemplateInput:
+      additionalProperties: false
+      properties:
+        language:
+          maxLength: 20
+          type: string
+        name:
+          maxLength: 512
+          type: string
+        params:
+          items:
+            type: string
+          maxItems: 20
+          type: array
+      required:
+        - language
+        - name
+      type: object
     ConvertResult:
       properties:
         created:
@@ -796,6 +1041,16 @@ components:
         - created
         - deal
         - lead
+      type: object
+    Counts:
+      properties:
+        unread_mine:
+          type: integer
+        unread_unassigned:
+          type: integer
+      required:
+        - unread_mine
+        - unread_unassigned
       type: object
     CustomfieldDefinition:
       properties:
@@ -1291,6 +1546,163 @@ components:
         - row_count
         - status
       type: object
+    Field:
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        maps_to:
+          type: string
+        options:
+          items:
+            type: string
+          type: array
+        placeholder:
+          type: string
+        required:
+          type: boolean
+        type:
+          type: string
+      required:
+        - key
+        - label
+        - required
+        - type
+      type: object
+    FieldInput:
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        maps_to:
+          type: string
+        options:
+          items:
+            type: string
+          type: array
+        placeholder:
+          type: string
+        required:
+          type: boolean
+        type:
+          type: string
+      type: object
+    Form:
+      properties:
+        active:
+          type: boolean
+        allowed_origins:
+          items:
+            type: string
+          type: array
+        consent_text:
+          type:
+            - string
+            - "null"
+        created_at:
+          format: date-time
+          type: string
+        description:
+          type: string
+        fields:
+          items:
+            $ref: '#/components/schemas/Field'
+          type: array
+        hosted_url:
+          type: string
+        id:
+          format: uuid
+          type: string
+        name:
+          type: string
+        public_key:
+          type: string
+        redirect_url:
+          type:
+            - string
+            - "null"
+        submissions_count:
+          type: integer
+        submit_label:
+          type: string
+        success_message:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        version:
+          type: integer
+      required:
+        - active
+        - allowed_origins
+        - consent_text
+        - created_at
+        - description
+        - fields
+        - hosted_url
+        - id
+        - name
+        - public_key
+        - redirect_url
+        - submissions_count
+        - submit_label
+        - success_message
+        - tags
+        - title
+        - updated_at
+        - version
+      type: object
+    FormView:
+      properties:
+        enabled:
+          type: boolean
+        form_id:
+          type: string
+        id:
+          format: uuid
+          type: string
+        last_reconciled_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        leads_received:
+          type: integer
+        mapping:
+          additionalProperties:
+            type: string
+          type: object
+        name:
+          type: string
+        questions:
+          items:
+            $ref: '#/components/schemas/Question'
+          type: array
+        status:
+          type: string
+        version:
+          type: integer
+      required:
+        - enabled
+        - form_id
+        - id
+        - last_reconciled_at
+        - leads_received
+        - mapping
+        - name
+        - questions
+        - status
+        - version
+      type: object
     Identity:
       properties:
         display_value:
@@ -1443,6 +1855,52 @@ components:
         - total_rows
         - updated_rows
       type: object
+    Integration:
+      properties:
+        connected_by_name:
+          type:
+            - string
+            - "null"
+        created_at:
+          format: date-time
+          type: string
+        display_name:
+          type: string
+        external_account_id:
+          type:
+            - string
+            - "null"
+        id:
+          format: uuid
+          type: string
+        last_error:
+          type:
+            - string
+            - "null"
+        last_synced_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        provider:
+          type: string
+        status:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      required:
+        - connected_by_name
+        - created_at
+        - display_name
+        - external_account_id
+        - id
+        - last_error
+        - last_synced_at
+        - provider
+        - status
+        - updated_at
+      type: object
     Invitation:
       properties:
         created_at:
@@ -1496,6 +1954,10 @@ components:
       type: object
     Lead:
       properties:
+        attribution:
+          additionalProperties:
+            type: string
+          type: object
         budget_minor:
           description: Integer amount in minor units (cents)
           pattern: ^-?\d+$
@@ -1598,6 +2060,16 @@ components:
             - "null"
         score:
           type: integer
+        sla_breached_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        sla_due_at:
+          format: date-time
+          type:
+            - string
+            - "null"
         source_id:
           format: uuid
           type:
@@ -1627,6 +2099,7 @@ components:
         version:
           type: integer
       required:
+        - attribution
         - budget_minor
         - company_id
         - contact_id
@@ -1651,6 +2124,8 @@ components:
         - qualified_at
         - requirements
         - score
+        - sla_breached_at
+        - sla_due_at
         - source_id
         - status
         - temperature
@@ -1770,6 +2245,8 @@ components:
     LeadCreateInput:
       additionalProperties: false
       properties:
+        auto_assign:
+          type: boolean
         budget_minor:
           description: Integer amount in minor units (cents)
           pattern: ^-?\d+$
@@ -1995,6 +2472,20 @@ components:
       required:
         - expected_version
       type: object
+    Media:
+      properties:
+        filename:
+          type: string
+        mime_type:
+          type: string
+        size:
+          type: integer
+        status:
+          type: string
+      required:
+        - mime_type
+        - status
+      type: object
     Member:
       properties:
         created_at:
@@ -2035,6 +2526,77 @@ components:
         - user_id
         - version
       type: object
+    Message:
+      properties:
+        body:
+          type: string
+        conversation_id:
+          format: uuid
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        delivered_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        direction:
+          type: string
+        error_code:
+          type:
+            - string
+            - "null"
+        error_detail:
+          type:
+            - string
+            - "null"
+        id:
+          format: uuid
+          type: string
+        media:
+          oneOf:
+            - $ref: '#/components/schemas/Media'
+            - type: "null"
+        message_type:
+          type: string
+        read_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        sender_name:
+          type:
+            - string
+            - "null"
+        sent_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        status:
+          type: string
+        template_name:
+          type:
+            - string
+            - "null"
+      required:
+        - body
+        - conversation_id
+        - created_at
+        - delivered_at
+        - direction
+        - error_code
+        - error_detail
+        - id
+        - media
+        - message_type
+        - read_at
+        - sender_name
+        - sent_at
+        - status
+        - template_name
+      type: object
     Meta:
       properties:
         has_more:
@@ -2045,6 +2607,22 @@ components:
           type: string
         request_id:
           type: string
+      type: object
+    MetaFormInput:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        expected_version:
+          minimum: 1
+          type: integer
+        mapping:
+          additionalProperties:
+            type: string
+          maxProperties: 100
+          type: object
+      required:
+        - expected_version
       type: object
     MfaChallenge:
       properties:
@@ -2105,6 +2683,54 @@ components:
       required:
         - items
         - unread_count
+      type: object
+    NumberTemplates:
+      properties:
+        business_number:
+          type: string
+        number_id:
+          format: uuid
+          type: string
+        templates:
+          items:
+            $ref: '#/components/schemas/Template'
+          type: array
+        verified_name:
+          type: string
+      required:
+        - business_number
+        - number_id
+        - templates
+        - verified_name
+      type: object
+    NumberView:
+      properties:
+        active:
+          type: boolean
+        display_phone_number:
+          type: string
+        id:
+          format: uuid
+          type: string
+        integration_id:
+          format: uuid
+          type: string
+        integration_status:
+          type: string
+        quality_rating:
+          type:
+            - string
+            - "null"
+        verified_name:
+          type: string
+      required:
+        - active
+        - display_phone_number
+        - id
+        - integration_id
+        - integration_status
+        - quality_rating
+        - verified_name
       type: object
     Organization:
       properties:
@@ -2313,6 +2939,45 @@ components:
       required:
         - expected_version
       type: object
+    Overview:
+      properties:
+        configured:
+          type: boolean
+        pages:
+          items:
+            $ref: '#/components/schemas/PageView'
+          type: array
+        targets:
+          items:
+            type: string
+          type: array
+      required:
+        - configured
+        - pages
+        - targets
+      type: object
+    PageView:
+      properties:
+        forms:
+          items:
+            $ref: '#/components/schemas/FormView'
+          type: array
+        id:
+          format: uuid
+          type: string
+        name:
+          type: string
+        page_id:
+          type: string
+        subscribed:
+          type: boolean
+      required:
+        - forms
+        - id
+        - name
+        - page_id
+        - subscribed
+      type: object
     Permission:
       properties:
         code:
@@ -2520,6 +3185,57 @@ components:
         - code
         - detail
       type: object
+    PublicField:
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        options:
+          items:
+            type: string
+          type: array
+        placeholder:
+          type: string
+        required:
+          type: boolean
+        type:
+          type: string
+      required:
+        - key
+        - label
+        - required
+        - type
+      type: object
+    PublicForm:
+      properties:
+        business_name:
+          type: string
+        consent_text:
+          type:
+            - string
+            - "null"
+        description:
+          type: string
+        fields:
+          items:
+            $ref: '#/components/schemas/PublicField'
+          type: array
+        submit_label:
+          type: string
+        success_message:
+          type: string
+        title:
+          type: string
+      required:
+        - business_name
+        - consent_text
+        - description
+        - fields
+        - submit_label
+        - success_message
+        - title
+      type: object
     Qualification:
       properties:
         fields:
@@ -2590,6 +3306,19 @@ components:
           required:
             - templates
           type: object
+    Question:
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+      required:
+        - key
+        - label
+        - type
+      type: object
     RecoveryCodes:
       properties:
         recovery_codes:
@@ -2658,6 +3387,75 @@ components:
         - message
         - row
       type: object
+    Rule:
+      properties:
+        active:
+          type: boolean
+        conditions:
+          $ref: '#/components/schemas/Conditions'
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: uuid
+          type: string
+        members:
+          items:
+            $ref: '#/components/schemas/RuleMember'
+          type: array
+        name:
+          type: string
+        priority:
+          type: integer
+        sla_action:
+          type: string
+        sla_minutes:
+          type:
+            - integer
+            - "null"
+        strategy:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        version:
+          type: integer
+      required:
+        - active
+        - conditions
+        - created_at
+        - id
+        - members
+        - name
+        - priority
+        - sla_action
+        - sla_minutes
+        - strategy
+        - updated_at
+        - version
+      type: object
+    RuleMember:
+      properties:
+        active:
+          type: boolean
+        full_name:
+          type: string
+        max_open_leads:
+          type:
+            - integer
+            - "null"
+        membership_id:
+          format: uuid
+          type: string
+        open_leads:
+          type: integer
+      required:
+        - active
+        - full_name
+        - max_open_leads
+        - membership_id
+        - open_leads
+      type: object
     Session:
       properties:
         created_at:
@@ -2695,6 +3493,16 @@ components:
           required:
             - version
           type: object
+    SignupConfig:
+      properties:
+        app_id:
+          type: string
+        config_id:
+          type: string
+      required:
+        - app_id
+        - config_id
+      type: object
     Stage:
       properties:
         color:
@@ -2727,6 +3535,72 @@ components:
         - required_fields
         - rotting_days
         - stage_type
+      type: object
+    StartResult:
+      properties:
+        conversation:
+          $ref: '#/components/schemas/Conversation'
+        message:
+          $ref: '#/components/schemas/Message'
+      required:
+        - conversation
+        - message
+      type: object
+    Submission:
+      properties:
+        contact_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        contact_name:
+          type:
+            - string
+            - "null"
+        created_at:
+          format: date-time
+          type: string
+        data:
+          additionalProperties:
+            type: string
+          type: object
+        id:
+          format: uuid
+          type: string
+        lead_id:
+          format: uuid
+          type:
+            - string
+            - "null"
+        lead_title:
+          type:
+            - string
+            - "null"
+        page_url:
+          type:
+            - string
+            - "null"
+      required:
+        - contact_id
+        - contact_name
+        - created_at
+        - data
+        - id
+        - lead_id
+        - lead_title
+        - page_url
+      type: object
+    SubmitResult:
+      properties:
+        message:
+          type: string
+        redirect_url:
+          type:
+            - string
+            - "null"
+      required:
+        - message
+        - redirect_url
       type: object
     System:
       properties:
@@ -3052,6 +3926,28 @@ components:
         - membership_id
         - role_key
       type: object
+    Template:
+      properties:
+        body:
+          type: string
+        category:
+          type: string
+        language:
+          type: string
+        name:
+          type: string
+        params:
+          type: integer
+        status:
+          type: string
+      required:
+        - body
+        - category
+        - language
+        - name
+        - params
+        - status
+      type: object
     TimelineItem:
       properties:
         actor_membership_id:
@@ -3146,6 +4042,141 @@ components:
         - role_name
         - slug
         - status
+      type: object
+    WebformInput:
+      additionalProperties: false
+      properties:
+        active:
+          type: boolean
+        allowed_origins:
+          items:
+            type: string
+          maxItems: 20
+          type: array
+        consent_text:
+          maxLength: 500
+          type: string
+        description:
+          maxLength: 1000
+          type: string
+        expected_version:
+          type: integer
+        fields:
+          items:
+            $ref: '#/components/schemas/FieldInput'
+          maxItems: 30
+          minItems: 1
+          type: array
+        name:
+          maxLength: 100
+          type: string
+        redirect_url:
+          maxLength: 500
+          type: string
+        submit_label:
+          maxLength: 40
+          type: string
+        success_message:
+          maxLength: 500
+          type: string
+        tags:
+          items:
+            type: string
+          maxItems: 10
+          type: array
+        title:
+          maxLength: 200
+          type: string
+      required:
+        - fields
+        - name
+      type: object
+    WebformSubmitInput:
+      additionalProperties: false
+      properties:
+        consent:
+          type: boolean
+        fields:
+          additionalProperties:
+            type: string
+          maxProperties: 50
+          type: object
+        fill_ms:
+          type: integer
+        page_url:
+          maxLength: 1000
+          type: string
+        referrer:
+          maxLength: 1000
+          type: string
+        submission_id:
+          maxLength: 100
+          minLength: 8
+          type: string
+        utm:
+          additionalProperties:
+            type: string
+          maxProperties: 10
+          type: object
+        website:
+          type: string
+      type: object
+    WhatsappConnectInput:
+      additionalProperties: false
+      properties:
+        access_token:
+          maxLength: 1024
+          minLength: 20
+          type: string
+        phone_number_id:
+          maxLength: 25
+          type: string
+        waba_id:
+          maxLength: 25
+          type: string
+      required:
+        - access_token
+        - phone_number_id
+        - waba_id
+      type: object
+    WhatsappOverview:
+      properties:
+        numbers:
+          items:
+            $ref: '#/components/schemas/NumberView'
+          type: array
+        signup:
+          oneOf:
+            - $ref: '#/components/schemas/SignupConfig'
+            - type: "null"
+        templates:
+          items:
+            $ref: '#/components/schemas/Template'
+          type: array
+        webhook_path:
+          type: string
+      required:
+        - numbers
+        - signup
+        - templates
+        - webhook_path
+      type: object
+    WhatsappSignupInput:
+      additionalProperties: false
+      properties:
+        code:
+          maxLength: 2048
+          type: string
+        phone_number_id:
+          maxLength: 25
+          type: string
+        waba_id:
+          maxLength: 25
+          type: string
+      required:
+        - code
+        - phone_number_id
+        - waba_id
       type: object
   securitySchemes:
     bearerToken:
@@ -3692,6 +4723,38 @@ paths:
       summary: Verify an email address from its link token (AUTH-003)
       tags:
         - identity
+  /v1/integrations/meta/callback:
+    get:
+      operationId: metaCallback
+      parameters:
+        - in: query
+          name: code
+          schema:
+            type: string
+        - in: query
+          name: state
+          schema:
+            type: string
+        - in: query
+          name: error
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Back to settings with `meta=connected`, or `meta=error&reason=` one of `cancelled`, `expired`, `forbidden`, `permissions`, `page_taken` (connected, but pages already linked to another workspace were left out) or `failed`.
+          headers:
+            Location:
+              schema:
+                type: string
+        "401":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: OAuth return from Facebook; redirects to the integrations settings page
+      tags:
+        - meta
   /v1/invitations/{token}:
     get:
       operationId: organizationPreviewInvitation
@@ -4110,6 +5173,158 @@ paths:
       summary: Edit, reschedule or cancel an appointment
       tags:
         - task
+  /v1/organizations/{organization_id}/assignment-rules:
+    get:
+      operationId: assignmentList
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Rule'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Assignment rules in priority order
+      tags:
+        - assignment
+    post:
+      operationId: assignmentCreate
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentRuleInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Rule'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create an assignment rule (owners and admins)
+      tags:
+        - assignment
+  /v1/organizations/{organization_id}/assignment-rules/{rule_id}:
+    delete:
+      operationId: assignmentDelete
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: rule_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete an assignment rule
+      tags:
+        - assignment
+    patch:
+      operationId: assignmentUpdate
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: rule_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentRuleInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Rule'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Replace an assignment rule and its members
+      tags:
+        - assignment
   /v1/organizations/{organization_id}/audit-logs:
     get:
       operationId: organizationList
@@ -5326,6 +6541,522 @@ paths:
       summary: Merge a duplicate into a surviving contact (CON-007)
       tags:
         - contact
+  /v1/organizations/{organization_id}/conversations:
+    get:
+      description: '`view` is `active` (default: open and pending), `resolved`, `snoozed` or `all`. `mine`, `unassigned` and `unread` narrow the list; `q` searches the contact''s name and number. Agents see conversations assigned to them; holders of conversation.assign also see unassigned ones.'
+      operationId: conversationList
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - in: query
+          name: contact_id
+          schema:
+            format: uuid
+            type: string
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: view
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Conversation'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: List conversations visible to the caller, most recent first
+      tags:
+        - conversation
+    post:
+      description: Reuses the contact's conversation on that number if there is one. 409 INTEGRATION_DISCONNECTED when the number is disconnected or needs reauthorization.
+      operationId: conversationStart
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationStartInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StartResult'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Message a contact first, with an approved template (conversation.reply)
+      tags:
+        - conversation
+  /v1/organizations/{organization_id}/conversations/{conversation_id}:
+    get:
+      description: '`window_expires_at` is when free-form replies stop being allowed (24 hours after the customer''s last message); null means only templates can be sent.'
+      operationId: conversationGet
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Get a conversation
+      tags:
+        - conversation
+  /v1/organizations/{organization_id}/conversations/{conversation_id}/assign:
+    post:
+      operationId: conversationAssign
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationAssignInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Assign to a member, or unassign with null (conversation.assign)
+      tags:
+        - conversation
+  /v1/organizations/{organization_id}/conversations/{conversation_id}/messages:
+    get:
+      operationId: conversationMessages
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Message'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Messages, newest first; the cursor pages back in time
+      tags:
+        - conversation
+    post:
+      description: Queues the message (status `queued`) and returns 202; delivery updates arrive as `message.updated` events. Send JSON with `text` or `template`, or multipart with `file` (JPEG, PNG, PDF, Word, Excel or text, at most 5 MB) and an optional `text` caption. Free-form messages more than 24 hours after the customer last wrote are refused with 409 MESSAGE_POLICY_VIOLATION. The same `client_message_id` returns the already queued message. A send whose outcome WhatsApp didn't confirm ends `unknown` and is never resent automatically.
+      operationId: conversationSend
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationSendInput'
+          multipart/form-data:
+            schema:
+              properties:
+                client_message_id:
+                  maxLength: 100
+                  minLength: 8
+                  type: string
+                file:
+                  format: binary
+                  type: string
+                text:
+                  maxLength: 1024
+                  type: string
+              required:
+                - file
+              type: object
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Message'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Accepted
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "413":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Send a text, template or attachment (conversation.reply)
+      tags:
+        - conversation
+  /v1/organizations/{organization_id}/conversations/{conversation_id}/messages/{message_id}/media:
+    get:
+      operationId: conversationMedia
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: path
+          name: message_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/octet-stream:
+              schema:
+                format: binary
+                type: string
+          description: The file, with its stored content type
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Download a message's attachment
+      tags:
+        - conversation
+  /v1/organizations/{organization_id}/conversations/{conversation_id}/read:
+    post:
+      operationId: conversationRead
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Mark the conversation read
+      tags:
+        - conversation
+  /v1/organizations/{organization_id}/conversations/{conversation_id}/status:
+    post:
+      operationId: conversationStatus
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationStatusInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Resolve, reopen, mark pending or snooze until a time (conversation.reply)
+      tags:
+        - conversation
+  /v1/organizations/{organization_id}/conversations/{conversation_id}/templates:
+    get:
+      operationId: conversationTemplates
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Template'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Approved templates usable in this conversation
+      tags:
+        - conversation
+  /v1/organizations/{organization_id}/conversations/counts:
+    get:
+      operationId: conversationCounts
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Counts'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Unread conversations for the sidebar badge
+      tags:
+        - conversation
+  /v1/organizations/{organization_id}/conversations/templates:
+    get:
+      operationId: conversationStartOptions
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/NumberTemplates'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Connected numbers and their approved templates, for messaging a contact first (conversation.reply)
+      tags:
+        - conversation
   /v1/organizations/{organization_id}/custom-fields:
     get:
       operationId: customfieldList
@@ -6039,6 +7770,43 @@ paths:
       summary: Open pipeline value and weighted forecast per currency
       tags:
         - deal
+  /v1/organizations/{organization_id}/events:
+    get:
+      description: 'A `text/event-stream` of invalidation hints for what the member may see: `conversation.updated`, `message.created`, `message.updated` and `notification.created`. Each event''s `data` is JSON `{type, resource_type, resource_id, data, at}` with IDs only, never message content; refetch the resource. Reconnect with `Last-Event-ID` (or `?last_event_id=`) to replay up to an hour of missed events. A comment heartbeat arrives every 25 s, and the stream ends when the caller loses access.'
+      operationId: streamEvents
+      parameters:
+        - in: path
+          name: organization_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - in: header
+          name: Last-Event-ID
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: last_event_id
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: Event stream
+        "401":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Live updates (server-sent events)
+      tags:
+        - realtime
   /v1/organizations/{organization_id}/exports:
     get:
       operationId: dataioListExports
@@ -6332,6 +8100,365 @@ paths:
       summary: 'Preview a CSV: headers, sample rows and suggested mapping'
       tags:
         - dataio
+  /v1/organizations/{organization_id}/integrations:
+    get:
+      operationId: integrationList
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Integration'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Connected integrations and their health; never returns credentials
+      tags:
+        - integration
+  /v1/organizations/{organization_id}/integrations/{integration_id}/disconnect:
+    post:
+      operationId: integrationDisconnect
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: integration_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Disconnect an integration and delete its stored credentials
+      tags:
+        - integration
+  /v1/organizations/{organization_id}/integrations/meta:
+    get:
+      operationId: metaOverview
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Overview'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Meta pages, lead forms and field mapping targets
+      tags:
+        - meta
+  /v1/organizations/{organization_id}/integrations/meta/connect:
+    post:
+      operationId: metaConnect
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConnectResult'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Start connecting Meta Lead Ads; returns the Facebook authorization URL
+      tags:
+        - meta
+  /v1/organizations/{organization_id}/integrations/meta/forms/{form_id}:
+    patch:
+      operationId: metaUpdateForm
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: form_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MetaFormInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FormView'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Enable a Meta lead form and map its questions to CRM fields
+      tags:
+        - meta
+  /v1/organizations/{organization_id}/integrations/meta/sync:
+    post:
+      operationId: metaSync
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Overview'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Refresh pages and lead forms from Meta
+      tags:
+        - meta
+  /v1/organizations/{organization_id}/integrations/whatsapp:
+    get:
+      operationId: whatsappOverview
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsappOverview'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Connected WhatsApp numbers, synced templates and Embedded Signup settings (integration.manage)
+      tags:
+        - whatsapp
+  /v1/organizations/{organization_id}/integrations/whatsapp/connect:
+    post:
+      description: Verifies the token, that the number belongs to the WhatsApp Business Account and subscribes the app to its webhooks. A number already connected to another organization is a 409.
+      operationId: whatsappConnect
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WhatsappConnectInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsappOverview'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Connect a number with a system-user token (integration.manage)
+      tags:
+        - whatsapp
+  /v1/organizations/{organization_id}/integrations/whatsapp/signup:
+    post:
+      operationId: whatsappSignup
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WhatsappSignupInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsappOverview'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Finish Embedded Signup with the code from Meta's dialog (integration.manage)
+      tags:
+        - whatsapp
+  /v1/organizations/{organization_id}/integrations/whatsapp/templates/sync:
+    post:
+      operationId: whatsappSync
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/WhatsappOverview'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Refresh message templates from Meta (integration.manage)
+      tags:
+        - whatsapp
   /v1/organizations/{organization_id}/invitations:
     get:
       operationId: organizationListInvitations
@@ -6660,6 +8787,7 @@ paths:
         - lead
   /v1/organizations/{organization_id}/leads:
     get:
+      description: '`sla_breached=true` lists leads that are currently past their reply time and unanswered. A lead reassigned after a missed reply time starts a new timer and leaves this list; the escalation stays in its assignment history.'
       operationId: leadList
       parameters:
         - $ref: '#/components/parameters/OrganizationID'
@@ -6692,9 +8820,17 @@ paths:
           schema:
             type: string
         - in: query
+          name: sla_breached
+          schema:
+            type: string
+        - in: query
           name: source_id
           schema:
             format: uuid
+            type: string
+        - in: query
+          name: source_type
+          schema:
             type: string
         - in: query
           name: status
@@ -9302,6 +11438,315 @@ paths:
       summary: Activity timeline of a record
       tags:
         - activity
+  /v1/organizations/{organization_id}/web-forms:
+    get:
+      operationId: webformList
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Form'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Website lead forms
+      tags:
+        - webform
+    post:
+      operationId: webformCreate
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebformInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Form'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Create a website lead form
+      tags:
+        - webform
+  /v1/organizations/{organization_id}/web-forms/{form_id}:
+    delete:
+      operationId: webformDelete
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: form_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Delete a website lead form; its public link stops working
+      tags:
+        - webform
+    get:
+      operationId: webformGet
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: form_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Form'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: A website lead form
+      tags:
+        - webform
+    patch:
+      operationId: webformUpdate
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: form_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebformInput'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Form'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "409":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Update a website lead form
+      tags:
+        - webform
+  /v1/organizations/{organization_id}/web-forms/{form_id}/submissions:
+    get:
+      operationId: webformSubmissions
+      parameters:
+        - $ref: '#/components/parameters/OrganizationID'
+        - in: path
+          name: form_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    items:
+                      $ref: '#/components/schemas/Submission'
+                    type: array
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "401":
+          $ref: '#/components/responses/Problem'
+        "403":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      summary: Submissions to a form, newest first
+      tags:
+        - webform
+  /v1/public/forms/{key}:
+    get:
+      operationId: webformPublicForm
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicForm'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: OK
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      security: []
+      summary: A published form, for the hosted page and the embed script
+      tags:
+        - webform
+  /v1/public/forms/{key}/submissions:
+    post:
+      operationId: webformSubmit
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebformSubmitInput'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SubmitResult'
+                  meta:
+                    $ref: '#/components/schemas/Meta'
+                required:
+                  - data
+                  - meta
+                type: object
+          description: Created
+        "404":
+          $ref: '#/components/responses/Problem'
+        "422":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      security: []
+      summary: Submit a website form; creates an attributed, auto-assigned lead
+      tags:
+        - webform
   /v1/system:
     get:
       operationId: getSystem
@@ -9320,6 +11765,89 @@ paths:
       summary: API foundation information
       tags:
         - platform
+  /v1/webhooks/{provider}:
+    get:
+      operationId: integrationChallenge
+      parameters:
+        - in: path
+          name: provider
+          required: true
+          schema:
+            enum:
+              - meta
+              - whatsapp
+            type: string
+        - in: query
+          name: hub.mode
+          schema:
+            type: string
+        - in: query
+          name: hub.verify_token
+          schema:
+            type: string
+        - in: query
+          name: hub.challenge
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: The challenge, echoed as text/plain
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      security: []
+      summary: Provider subscription handshake (Meta hub.challenge)
+      tags:
+        - integration
+    post:
+      operationId: integrationReceive
+      parameters:
+        - in: path
+          name: provider
+          required: true
+          schema:
+            enum:
+              - meta
+              - whatsapp
+            type: string
+        - in: header
+          name: X-Hub-Signature-256
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: true
+              type: object
+        required: true
+      responses:
+        "200":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Stored (or already stored); processing continues asynchronously
+        "401":
+          $ref: '#/components/responses/Problem'
+        "404":
+          $ref: '#/components/responses/Problem'
+        "429":
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
+      security: []
+      summary: Signed provider webhook; verified and stored before acknowledgment
+      tags:
+        - integration
 security:
   - sessionCookie: []
   - bearerToken: []
@@ -9358,3 +11886,17 @@ tags:
     name: notification
   - description: Imports and exports
     name: dataio
+  - description: Lead assignment rules and first-response SLA (E12)
+    name: assignment
+  - description: Connected providers and verified webhook intake (E11, ADR 0007)
+    name: integration
+  - description: Facebook and Instagram Lead Ads (E13)
+    name: meta
+  - description: Website lead forms, hosted and embedded (E14b)
+    name: webform
+  - description: WhatsApp Cloud API numbers, templates and webhooks (E15, ADR 0008)
+    name: whatsapp
+  - description: 'Unified inbox: conversations, messages, assignment and status (E16–E17, M06)'
+    name: conversation
+  - description: Server-sent events for live updates (E18, ADR 0008 §9)
+    name: realtime

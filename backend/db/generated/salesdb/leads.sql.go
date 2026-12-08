@@ -13,7 +13,7 @@ import (
 )
 
 const getLead = `-- name: GetLead :one
-SELECT id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at FROM leads WHERE organization_id = $1 AND id = $2
+SELECT id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at, assignment_rule_id, sla_due_at, sla_breached_at, attribution FROM leads WHERE organization_id = $1 AND id = $2
 `
 
 type GetLeadParams struct {
@@ -57,6 +57,10 @@ func (q *Queries) GetLead(ctx context.Context, arg GetLeadParams) (Lead, error) 
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssignmentRuleID,
+		&i.SlaDueAt,
+		&i.SlaBreachedAt,
+		&i.Attribution,
 	)
 	return i, err
 }
@@ -88,9 +92,9 @@ func (q *Queries) GetLeadSource(ctx context.Context, arg GetLeadSourceParams) (L
 const insertLead = `-- name: InsertLead :one
 INSERT INTO leads (id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id,
     status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action,
-    next_follow_up_at, qualification_data, custom_fields)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
-RETURNING id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at
+    next_follow_up_at, qualification_data, custom_fields, assignment_rule_id, sla_due_at, attribution)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
+RETURNING id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at, assignment_rule_id, sla_due_at, sla_breached_at, attribution
 `
 
 type InsertLeadParams struct {
@@ -116,6 +120,9 @@ type InsertLeadParams struct {
 	NextFollowUpAt    pgtype.Timestamptz
 	QualificationData []byte
 	CustomFields      []byte
+	AssignmentRuleID  uuid.NullUUID
+	SlaDueAt          pgtype.Timestamptz
+	Attribution       []byte
 }
 
 func (q *Queries) InsertLead(ctx context.Context, arg InsertLeadParams) (Lead, error) {
@@ -142,6 +149,9 @@ func (q *Queries) InsertLead(ctx context.Context, arg InsertLeadParams) (Lead, e
 		arg.NextFollowUpAt,
 		arg.QualificationData,
 		arg.CustomFields,
+		arg.AssignmentRuleID,
+		arg.SlaDueAt,
+		arg.Attribution,
 	)
 	var i Lead
 	err := row.Scan(
@@ -177,6 +187,10 @@ func (q *Queries) InsertLead(ctx context.Context, arg InsertLeadParams) (Lead, e
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssignmentRuleID,
+		&i.SlaDueAt,
+		&i.SlaBreachedAt,
+		&i.Attribution,
 	)
 	return i, err
 }
@@ -449,7 +463,7 @@ func (q *Queries) ListLeadSources(ctx context.Context, organizationID uuid.UUID)
 }
 
 const listLeads = `-- name: ListLeads :many
-SELECT l.id, l.organization_id, l.contact_id, l.company_id, l.source_id, l.title, l.description, l.owner_membership_id, l.owner_team_id, l.status, l.priority, l.temperature, l.score, l.budget_minor, l.currency, l.product_interest, l.requirements, l.purchase_timeframe, l.next_action, l.next_follow_up_at, l.qualification_data, l.custom_fields, l.disqualification_reason, l.first_response_at, l.last_activity_at, l.qualified_at, l.converted_at, l.converted_deal_id, l.version, l.deleted_at, l.created_at, l.updated_at, c.display_name AS contact_name, src.name AS source_name, src.source_type, u.full_name AS owner_name
+SELECT l.id, l.organization_id, l.contact_id, l.company_id, l.source_id, l.title, l.description, l.owner_membership_id, l.owner_team_id, l.status, l.priority, l.temperature, l.score, l.budget_minor, l.currency, l.product_interest, l.requirements, l.purchase_timeframe, l.next_action, l.next_follow_up_at, l.qualification_data, l.custom_fields, l.disqualification_reason, l.first_response_at, l.last_activity_at, l.qualified_at, l.converted_at, l.converted_deal_id, l.version, l.deleted_at, l.created_at, l.updated_at, l.assignment_rule_id, l.sla_due_at, l.sla_breached_at, l.attribution, c.display_name AS contact_name, src.name AS source_name, src.source_type, u.full_name AS owner_name
 FROM leads l
 JOIN contacts c ON c.organization_id = l.organization_id AND c.id = l.contact_id
 LEFT JOIN lead_sources src ON src.organization_id = l.organization_id AND src.id = l.source_id
@@ -463,16 +477,18 @@ WHERE l.organization_id = $1
   AND ($8::text IS NULL OR l.temperature = $8::text)
   AND ($9::text IS NULL OR l.priority = $9::text)
   AND ($10::uuid IS NULL OR l.source_id = $10::uuid)
-  AND ($11::uuid IS NULL OR l.owner_membership_id = $11::uuid)
-  AND (NOT $12::boolean OR l.owner_membership_id IS NULL)
-  AND ($13::uuid IS NULL OR l.contact_id = $13::uuid)
-  AND ($14::uuid IS NULL OR EXISTS (SELECT 1 FROM lead_tags lt WHERE lt.organization_id = l.organization_id AND lt.lead_id = l.id AND lt.tag_id = $14::uuid))
-  AND ($15::timestamptz IS NULL OR l.next_follow_up_at < $15::timestamptz)
-  AND ($16::text IS NULL OR l.title ILIKE '%' || $16::text || '%' OR c.display_name ILIKE '%' || $16::text || '%')
-  AND ($17::timestamptz IS NULL
-       OR (l.created_at, l.id) < ($17::timestamptz, $18::uuid))
+  AND ($11::text IS NULL OR src.source_type = $11::text)
+  AND (NOT $12::boolean OR (l.sla_breached_at IS NOT NULL AND l.first_response_at IS NULL))
+  AND ($13::uuid IS NULL OR l.owner_membership_id = $13::uuid)
+  AND (NOT $14::boolean OR l.owner_membership_id IS NULL)
+  AND ($15::uuid IS NULL OR l.contact_id = $15::uuid)
+  AND ($16::uuid IS NULL OR EXISTS (SELECT 1 FROM lead_tags lt WHERE lt.organization_id = l.organization_id AND lt.lead_id = l.id AND lt.tag_id = $16::uuid))
+  AND ($17::timestamptz IS NULL OR l.next_follow_up_at < $17::timestamptz)
+  AND ($18::text IS NULL OR l.title ILIKE '%' || $18::text || '%' OR c.display_name ILIKE '%' || $18::text || '%')
+  AND ($19::timestamptz IS NULL
+       OR (l.created_at, l.id) < ($19::timestamptz, $20::uuid))
 ORDER BY l.created_at DESC, l.id DESC
-LIMIT $19
+LIMIT $21
 `
 
 type ListLeadsParams struct {
@@ -486,6 +502,8 @@ type ListLeadsParams struct {
 	Temperature       pgtype.Text
 	Priority          pgtype.Text
 	SourceID          uuid.NullUUID
+	SourceType        pgtype.Text
+	SlaBreached       bool
 	OwnerMembershipID uuid.NullUUID
 	Unassigned        bool
 	ContactID         uuid.NullUUID
@@ -530,6 +548,10 @@ type ListLeadsRow struct {
 	DeletedAt              pgtype.Timestamptz
 	CreatedAt              pgtype.Timestamptz
 	UpdatedAt              pgtype.Timestamptz
+	AssignmentRuleID       uuid.NullUUID
+	SlaDueAt               pgtype.Timestamptz
+	SlaBreachedAt          pgtype.Timestamptz
+	Attribution            []byte
 	ContactName            string
 	SourceName             pgtype.Text
 	SourceType             pgtype.Text
@@ -548,6 +570,8 @@ func (q *Queries) ListLeads(ctx context.Context, arg ListLeadsParams) ([]ListLea
 		arg.Temperature,
 		arg.Priority,
 		arg.SourceID,
+		arg.SourceType,
+		arg.SlaBreached,
 		arg.OwnerMembershipID,
 		arg.Unassigned,
 		arg.ContactID,
@@ -598,6 +622,10 @@ func (q *Queries) ListLeads(ctx context.Context, arg ListLeadsParams) ([]ListLea
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AssignmentRuleID,
+			&i.SlaDueAt,
+			&i.SlaBreachedAt,
+			&i.Attribution,
 			&i.ContactName,
 			&i.SourceName,
 			&i.SourceType,
@@ -614,7 +642,7 @@ func (q *Queries) ListLeads(ctx context.Context, arg ListLeadsParams) ([]ListLea
 }
 
 const lockLead = `-- name: LockLead :one
-SELECT id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at FROM leads WHERE organization_id = $1 AND id = $2 FOR UPDATE
+SELECT id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at, assignment_rule_id, sla_due_at, sla_breached_at, attribution FROM leads WHERE organization_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockLeadParams struct {
@@ -658,13 +686,17 @@ func (q *Queries) LockLead(ctx context.Context, arg LockLeadParams) (Lead, error
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssignmentRuleID,
+		&i.SlaDueAt,
+		&i.SlaBreachedAt,
+		&i.Attribution,
 	)
 	return i, err
 }
 
 const setLeadDeleted = `-- name: SetLeadDeleted :one
 UPDATE leads SET deleted_at = $3, version = version + 1, updated_at = now()
-WHERE organization_id = $1 AND id = $2 RETURNING id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at
+WHERE organization_id = $1 AND id = $2 RETURNING id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at, assignment_rule_id, sla_due_at, sla_breached_at, attribution
 `
 
 type SetLeadDeletedParams struct {
@@ -709,6 +741,10 @@ func (q *Queries) SetLeadDeleted(ctx context.Context, arg SetLeadDeletedParams) 
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssignmentRuleID,
+		&i.SlaDueAt,
+		&i.SlaBreachedAt,
+		&i.Attribution,
 	)
 	return i, err
 }
@@ -718,7 +754,7 @@ UPDATE leads SET status = $3, owner_membership_id = $4, owner_team_id = $5, qual
     disqualification_reason = $9, first_response_at = $10, qualified_at = $11, converted_at = $12, converted_deal_id = $13,
     version = version + 1, updated_at = now(), last_activity_at = now()
 WHERE organization_id = $1 AND id = $2
-RETURNING id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at
+RETURNING id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at, assignment_rule_id, sla_due_at, sla_breached_at, attribution
 `
 
 type SetLeadStateParams struct {
@@ -787,6 +823,10 @@ func (q *Queries) SetLeadState(ctx context.Context, arg SetLeadStateParams) (Lea
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssignmentRuleID,
+		&i.SlaDueAt,
+		&i.SlaBreachedAt,
+		&i.Attribution,
 	)
 	return i, err
 }
@@ -796,7 +836,7 @@ UPDATE leads SET contact_id = $3, company_id = $4, source_id = $5, title = $6, d
     currency = $10, product_interest = $11, requirements = $12, purchase_timeframe = $13, next_action = $14, next_follow_up_at = $15,
     custom_fields = $16, version = version + 1, updated_at = now(), last_activity_at = now()
 WHERE organization_id = $1 AND id = $2 AND version = $17 AND deleted_at IS NULL
-RETURNING id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at
+RETURNING id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id, status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action, next_follow_up_at, qualification_data, custom_fields, disqualification_reason, first_response_at, last_activity_at, qualified_at, converted_at, converted_deal_id, version, deleted_at, created_at, updated_at, assignment_rule_id, sla_due_at, sla_breached_at, attribution
 `
 
 type UpdateLeadParams struct {
@@ -873,6 +913,10 @@ func (q *Queries) UpdateLead(ctx context.Context, arg UpdateLeadParams) (Lead, e
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AssignmentRuleID,
+		&i.SlaDueAt,
+		&i.SlaBreachedAt,
+		&i.Attribution,
 	)
 	return i, err
 }

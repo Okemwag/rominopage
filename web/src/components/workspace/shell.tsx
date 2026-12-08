@@ -5,6 +5,7 @@ import { WORKSPACE_A11Y } from "@/lib/a11y";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { LiveUpdates } from "@/components/workspace/live-updates";
 import { MobileNav, Sidebar } from "@/components/workspace/sidebar";
 import { EmptyState, QueryError } from "@/components/workspace/states";
 import { OrgProvider, useOrg, useWorkspaceLoad } from "@/components/workspace/org-context";
@@ -44,10 +45,11 @@ export function WorkspaceShell({ slug, children }: { slug: string; children: Rea
     }
     return (
         <OrgProvider value={load.value}>
+            <LiveUpdates />
             <div className="flex min-h-dvh">
                 <Sidebar organizationSlug={slug} />
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur md:px-4">
+                    <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/90 px-3 backdrop-blur md:px-6">
                         <MobileNav organizationSlug={slug} />
                         <OrganizationSwitcher />
                         <div className="ml-auto flex items-center gap-1">
@@ -56,7 +58,7 @@ export function WorkspaceShell({ slug, children }: { slug: string; children: Rea
                         </div>
                     </header>
                     <VerifyEmailBanner />
-                    <main id="main" className={cn("flex-1 p-4 md:p-8", WORKSPACE_A11Y)}>{children}</main>
+                    <main id="main" className={cn("flex-1 px-4 py-6 md:px-8 md:py-8 xl:px-10", WORKSPACE_A11Y)}><div className="mx-auto w-full max-w-[90rem]">{children}</div></main>
                 </div>
             </div>
         </OrgProvider>

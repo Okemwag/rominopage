@@ -47,6 +47,20 @@ tags:
   description: In-app notifications
 - name: dataio
   description: Imports and exports
+- name: assignment
+  description: Lead assignment rules and first-response SLA (E12)
+- name: integration
+  description: Connected providers and verified webhook intake (E11, ADR 0007)
+- name: meta
+  description: Facebook and Instagram Lead Ads (E13)
+- name: webform
+  description: Website lead forms, hosted and embedded (E14b)
+- name: whatsapp
+  description: WhatsApp Cloud API numbers, templates and webhooks (E15, ADR 0008)
+- name: conversation
+  description: "Unified inbox: conversations, messages, assignment and status (E16–E17, M06)"
+- name: realtime
+  description: Server-sent events for live updates (E18, ADR 0008 §9)
 components:
   securitySchemes:
     sessionCookie:
@@ -247,7 +261,120 @@ static_paths:
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/Problem'
+  /v1/organizations/{organization_id}/events:
+    get:
+      operationId: streamEvents
+      summary: Live updates (server-sent events)
+      description: "A `text/event-stream` of invalidation hints for what the member may see: `conversation.updated`, `message.created`,\
+        \ `message.updated` and `notification.created`. Each event's `data` is JSON `{type, resource_type, resource_id, data, at}` with IDs only,\
+        \ never message content; refetch the resource. Reconnect with `Last-Event-ID` (or `?last_event_id=`) to replay up to an hour of\
+        \ missed events. A comment heartbeat arrives every 25 s, and the stream ends when the caller loses access."
+      tags:
+      - realtime
+      parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: Last-Event-ID
+        in: header
+        required: false
+        schema: {type: string}
+      - name: last_event_id
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '401':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        default:
+          $ref: '#/components/responses/Problem'
 operations:
+  GET /v1/organizations/{organization_id}/assignment-rules:
+    summary: Assignment rules in priority order
+  POST /v1/organizations/{organization_id}/assignment-rules:
+    summary: Create an assignment rule (owners and admins)
+  PATCH /v1/organizations/{organization_id}/assignment-rules/{rule_id}:
+    summary: Replace an assignment rule and its members
+  DELETE /v1/organizations/{organization_id}/assignment-rules/{rule_id}:
+    summary: Delete an assignment rule
+  GET /v1/organizations/{organization_id}/integrations:
+    summary: Connected integrations and their health; never returns credentials
+  POST /v1/organizations/{organization_id}/integrations/{integration_id}/disconnect:
+    summary: Disconnect an integration and delete its stored credentials
+  POST /v1/organizations/{organization_id}/integrations/meta/connect:
+    summary: Start connecting Meta Lead Ads; returns the Facebook authorization URL
+  GET /v1/organizations/{organization_id}/integrations/meta:
+    summary: Meta pages, lead forms and field mapping targets
+  POST /v1/organizations/{organization_id}/integrations/meta/sync:
+    summary: Refresh pages and lead forms from Meta
+  PATCH /v1/organizations/{organization_id}/integrations/meta/forms/{form_id}:
+    summary: Enable a Meta lead form and map its questions to CRM fields
+  GET /v1/integrations/meta/callback:
+    summary: OAuth return from Facebook; redirects to the integrations settings page
+    parameters:
+    - {name: code, in: query, schema: {type: string}}
+    - {name: state, in: query, schema: {type: string}}
+    - {name: error, in: query, schema: {type: string}}
+    responses:
+      "302":
+        description: >-
+          Back to settings with `meta=connected`, or `meta=error&reason=` one of `cancelled`, `expired`,
+          `forbidden`, `permissions`, `page_taken` (connected, but pages already linked to another workspace
+          were left out) or `failed`.
+        headers:
+          Location: {schema: {type: string}}
+  GET /v1/webhooks/{provider}:
+    summary: Provider subscription handshake (Meta hub.challenge)
+    parameters:
+    - {name: provider, in: path, required: true, schema: {type: string, enum: [meta, whatsapp]}}
+    - {name: hub.mode, in: query, schema: {type: string}}
+    - {name: hub.verify_token, in: query, schema: {type: string}}
+    - {name: hub.challenge, in: query, schema: {type: string}}
+    responses:
+      "200":
+        description: The challenge, echoed as text/plain
+        content:
+          text/plain: {schema: {type: string}}
+  POST /v1/webhooks/{provider}:
+    summary: Signed provider webhook; verified and stored before acknowledgment
+    parameters:
+    - {name: provider, in: path, required: true, schema: {type: string, enum: [meta, whatsapp]}}
+    - {name: X-Hub-Signature-256, in: header, required: true, schema: {type: string}}
+    requestBody:
+      required: true
+      content:
+        application/json: {schema: {type: object, additionalProperties: true}}
+    responses:
+      "200":
+        description: Stored (or already stored); processing continues asynchronously
+        content:
+          text/plain: {schema: {type: string}}
+      "401":
+        $ref: '#/components/responses/Problem'
+  GET /v1/organizations/{organization_id}/web-forms:
+    summary: Website lead forms
+  POST /v1/organizations/{organization_id}/web-forms:
+    summary: Create a website lead form
+  GET /v1/organizations/{organization_id}/web-forms/{form_id}:
+    summary: A website lead form
+  PATCH /v1/organizations/{organization_id}/web-forms/{form_id}:
+    summary: Update a website lead form
+  DELETE /v1/organizations/{organization_id}/web-forms/{form_id}:
+    summary: Delete a website lead form; its public link stops working
+  GET /v1/organizations/{organization_id}/web-forms/{form_id}/submissions:
+    summary: Submissions to a form, newest first
+  GET /v1/public/forms/{key}:
+    summary: A published form, for the hosted page and the embed script
+  POST /v1/public/forms/{key}/submissions:
+    summary: Submit a website form; creates an attributed, auto-assigned lead
   POST /v1/auth/change-password:
     summary: Change password; signs out other sessions
   POST /v1/auth/forgot-password:
@@ -469,6 +596,10 @@ operations:
     summary: Edit a lead source
   GET /v1/organizations/{organization_id}/leads:
     summary: List and filter leads (record scope applies)
+    description: >-
+      `sla_breached=true` lists leads that are currently past their reply time and unanswered. A lead
+      reassigned after a missed reply time starts a new timer and leaves this list; the escalation stays in
+      its assignment history.
   POST /v1/organizations/{organization_id}/leads:
     summary: Create a lead; an inline contact resolves to an existing match (T004)
     responses:
@@ -606,3 +737,73 @@ operations:
     summary: Remove a member from a team
   GET /v1/organizations/{organization_id}/timeline:
     summary: Activity timeline of a record
+  GET /v1/organizations/{organization_id}/integrations/whatsapp:
+    summary: Connected WhatsApp numbers, synced templates and Embedded Signup settings (integration.manage)
+  POST /v1/organizations/{organization_id}/integrations/whatsapp/connect:
+    summary: Connect a number with a system-user token (integration.manage)
+    description: Verifies the token, that the number belongs to the WhatsApp Business Account and subscribes the app to its webhooks. A number
+      already connected to another organization is a 409.
+  POST /v1/organizations/{organization_id}/integrations/whatsapp/signup:
+    summary: Finish Embedded Signup with the code from Meta's dialog (integration.manage)
+  POST /v1/organizations/{organization_id}/integrations/whatsapp/templates/sync:
+    summary: Refresh message templates from Meta (integration.manage)
+  GET /v1/organizations/{organization_id}/conversations:
+    summary: List conversations visible to the caller, most recent first
+    description: "`view` is `active` (default: open and pending), `resolved`, `snoozed` or `all`. `mine`, `unassigned` and `unread` narrow\
+      \ the list; `q` searches the contact's name and number. Agents see conversations assigned to them; holders of conversation.assign also\
+      \ see unassigned ones."
+  POST /v1/organizations/{organization_id}/conversations:
+    summary: Message a contact first, with an approved template (conversation.reply)
+    description: "Reuses the contact's conversation on that number if there is one. 409 INTEGRATION_DISCONNECTED when the number is\
+      \ disconnected or needs reauthorization."
+    responses:
+      '409':
+        $ref: '#/components/responses/Problem'
+  GET /v1/organizations/{organization_id}/conversations/templates:
+    summary: Connected numbers and their approved templates, for messaging a contact first (conversation.reply)
+  GET /v1/organizations/{organization_id}/conversations/counts:
+    summary: Unread conversations for the sidebar badge
+  GET /v1/organizations/{organization_id}/conversations/{conversation_id}:
+    summary: Get a conversation
+    description: "`window_expires_at` is when free-form replies stop being allowed (24 hours after the customer's last message); null\
+      \ means only templates can be sent."
+  GET /v1/organizations/{organization_id}/conversations/{conversation_id}/messages:
+    summary: Messages, newest first; the cursor pages back in time
+  POST /v1/organizations/{organization_id}/conversations/{conversation_id}/messages:
+    summary: Send a text, template or attachment (conversation.reply)
+    description: "Queues the message (status `queued`) and returns 202; delivery updates arrive as `message.updated` events. Send JSON with\
+      \ `text` or `template`, or multipart with `file` (JPEG, PNG, PDF, Word, Excel or text, at most 5 MB) and an optional `text` caption.\
+      \ Free-form messages more than 24 hours after the customer last wrote are refused with 409 MESSAGE_POLICY_VIOLATION. The same\
+      \ `client_message_id` returns the already queued message. A send whose outcome WhatsApp didn't confirm ends `unknown` and is never\
+      \ resent automatically."
+    requestBody:
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            properties:
+              file: {type: string, format: binary}
+              text: {type: string, maxLength: 1024}
+              client_message_id: {type: string, minLength: 8, maxLength: 100}
+            required: [file]
+    responses:
+      '409':
+        $ref: '#/components/responses/Problem'
+      '413':
+        $ref: '#/components/responses/Problem'
+  GET /v1/organizations/{organization_id}/conversations/{conversation_id}/messages/{message_id}/media:
+    summary: Download a message's attachment
+    responses:
+      '200':
+        description: The file, with its stored content type
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+  GET /v1/organizations/{organization_id}/conversations/{conversation_id}/templates:
+    summary: Approved templates usable in this conversation
+  POST /v1/organizations/{organization_id}/conversations/{conversation_id}/assign:
+    summary: Assign to a member, or unassign with null (conversation.assign)
+  POST /v1/organizations/{organization_id}/conversations/{conversation_id}/status:
+    summary: Resolve, reopen, mark pending or snooze until a time (conversation.reply)
+  POST /v1/organizations/{organization_id}/conversations/{conversation_id}/read:
+    summary: Mark the conversation read

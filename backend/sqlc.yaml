@@ -164,3 +164,37 @@ sql:
             go_type:
               import: github.com/google/uuid
               type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/acquisition
+    gen:
+      go:
+        package: acquisitiondb
+        out: db/generated/acquisitiondb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/inbox
+    gen:
+      go:
+        package: inboxdb
+        out: db/generated/inboxdb
+        sql_package: pgx/v5
+        emit_interface: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID

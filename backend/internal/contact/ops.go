@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Okemwag/rominopage/backend/internal/platform/validation"
 	"sort"
 	"time"
 
@@ -141,7 +142,7 @@ func (s *Service) RecordConsent(ctx context.Context, p authorization.Principal, 
 		evJSON, _ := json.Marshal(ev)
 		row, err := crmdb.New(tx).InsertConsent(ctx, crmdb.InsertConsentParams{ID: ids.New(), OrganizationID: p.OrganizationID, ContactID: contactID,
 			Channel: in.Channel, Purpose: in.Purpose, LawfulBasis: in.LawfulBasis, Status: in.Status, Source: in.Source,
-			Evidence: evJSON, PolicyVersion: text(in.PolicyVersion), RecordedBy: uuid.NullUUID{UUID: p.MembershipID, Valid: true}})
+			Evidence: evJSON, PolicyVersion: text(in.PolicyVersion), RecordedBy: p.Actor()})
 		if err != nil {
 			return err
 		}
@@ -660,4 +661,46 @@ func (s *Service) FillTx(ctx context.Context, tx pgx.Tx, p authorization.Princip
 	}
 	return activity.Record(ctx, tx, activity.Entry{OrganizationID: p.OrganizationID, ActorID: p.MembershipID, ContactID: id,
 		Type: "contact.updated", Description: "Updated by import"})
+}
+
+// AdoptOwnerTx gives an unowned contact an owner (intake: the contact follows
+// its first lead's owner). Contacts that already have an owner are left alone.
+func (s *Service) AdoptOwnerTx(ctx context.Context, tx pgx.Tx, p authorization.Principal, contactID, ownerID uuid.UUID) error {
+	var version int32
+	err := tx.QueryRow(ctx, `UPDATE contacts SET owner_membership_id = $3, version = version + 1, updated_at = now()
+		WHERE organization_id = $1 AND id = $2 AND owner_membership_id IS NULL AND deleted_at IS NULL RETURNING version`,
+		p.OrganizationID, contactID, ownerID).Scan(&version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{OrganizationID: p.OrganizationID, ActorType: audit.ActorSystem, Action: "contact.owner_assigned",
+		ResourceType: "contact", ResourceID: contactID, Changes: map[string]audit.Change{"owner_membership_id": {After: ownerID.String()}}}); err != nil {
+		return err
+	}
+	_, err = events.Append(ctx, tx, events.Event{OrganizationID: p.OrganizationID, Type: "contact.updated", AggregateType: "contact",
+		AggregateID: contactID, AggregateVersion: version, Data: mustJSON(map[string]any{"owner_membership_id": ownerID})})
+	return err
+}
+
+// RecordConsentTx appends a consent record inside the caller's transaction.
+// Intake uses it for consent given on a form; the caller has authorized.
+func (s *Service) RecordConsentTx(ctx context.Context, tx pgx.Tx, p authorization.Principal, contactID uuid.UUID, in ConsentInput) error {
+	if err := validation.Struct(in); err != nil {
+		return err
+	}
+	ev := in.Evidence
+	if ev == nil {
+		ev = map[string]any{}
+	}
+	evJSON, _ := json.Marshal(ev)
+	if _, err := crmdb.New(tx).InsertConsent(ctx, crmdb.InsertConsentParams{ID: ids.New(), OrganizationID: p.OrganizationID, ContactID: contactID,
+		Channel: in.Channel, Purpose: in.Purpose, LawfulBasis: in.LawfulBasis, Status: in.Status, Source: in.Source,
+		Evidence: evJSON, PolicyVersion: text(in.PolicyVersion), RecordedBy: p.Actor()}); err != nil {
+		return err
+	}
+	return activity.Record(ctx, tx, activity.Entry{OrganizationID: p.OrganizationID, ContactID: contactID,
+		Type: "contact.consent_" + in.Status, Description: fmt.Sprintf("%s consent for %s %s", in.Purpose, in.Channel, in.Status)})
 }

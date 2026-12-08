@@ -7,7 +7,10 @@ const PUBLIC_PATHS = new Set(["/", "/login", "/signup", "/verify-email", "/forgo
 export const SESSION_COOKIE = "sf_session";
 
 /** Top-level routes that are not organization slugs. */
-const APP_ROUTES = new Set(["app", "onboarding", "login", "signup", "verify-email", "forgot-password", "reset-password", "invitations"]);
+const APP_ROUTES = new Set(["app", "onboarding", "login", "signup", "verify-email", "forgot-password", "reset-password", "invitations", "f"]);
+
+/** Hosted website lead forms are public: /f/<public key>. */
+const isPublicForm = (pathname: string) => /^\/f\/[A-Za-z0-9_-]{16,64}$/.test(pathname);
 /** Second path segments that exist under /<organization>/. */
 const WORKSPACE_SECTIONS = new Set([...WORKSPACE_MODULES.map((m) => m.slug), "notifications"]);
 
@@ -30,7 +33,11 @@ export function isUnknownWorkspacePath(pathname: string): boolean {
 export function proxy(request: NextRequest) {
     const { pathname, search } = request.nextUrl;
     if (isUnknownWorkspacePath(pathname)) return NextResponse.rewrite(new URL("/_/not/found/here", request.url));
-    if (PUBLIC_PATHS.has(pathname) || request.cookies.has(SESSION_COOKIE)) return NextResponse.next();
+    // A malformed form link is a 404 for the visitor, not a sign-in page.
+    if ((pathname === "/f" || pathname.startsWith("/f/")) && !isPublicForm(pathname)) {
+        return NextResponse.rewrite(new URL("/_/not/found/here", request.url));
+    }
+    if (PUBLIC_PATHS.has(pathname) || isPublicForm(pathname) || request.cookies.has(SESSION_COOKIE)) return NextResponse.next();
     const login = new URL("/login", request.url);
     login.searchParams.set("next", pathname + search);
     return NextResponse.redirect(login);

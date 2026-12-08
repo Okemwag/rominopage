@@ -8,13 +8,18 @@ import (
 	"time"
 
 	"github.com/Okemwag/rominopage/backend/internal/activity"
+	"github.com/Okemwag/rominopage/backend/internal/assignment"
 	"github.com/Okemwag/rominopage/backend/internal/authorization"
 	"github.com/Okemwag/rominopage/backend/internal/company"
 	"github.com/Okemwag/rominopage/backend/internal/contact"
+	"github.com/Okemwag/rominopage/backend/internal/conversation"
 	"github.com/Okemwag/rominopage/backend/internal/customfield"
 	"github.com/Okemwag/rominopage/backend/internal/dataio"
 	"github.com/Okemwag/rominopage/backend/internal/deal"
 	"github.com/Okemwag/rominopage/backend/internal/identity"
+	"github.com/Okemwag/rominopage/backend/internal/integration"
+	"github.com/Okemwag/rominopage/backend/internal/integration/meta"
+	"github.com/Okemwag/rominopage/backend/internal/integration/whatsapp"
 	"github.com/Okemwag/rominopage/backend/internal/lead"
 	"github.com/Okemwag/rominopage/backend/internal/notification"
 	"github.com/Okemwag/rominopage/backend/internal/organization"
@@ -25,9 +30,13 @@ import (
 	"github.com/Okemwag/rominopage/backend/internal/platform/idempotency"
 	"github.com/Okemwag/rominopage/backend/internal/platform/jobs"
 	"github.com/Okemwag/rominopage/backend/internal/platform/mail"
+	"github.com/Okemwag/rominopage/backend/internal/platform/secrets"
 	"github.com/Okemwag/rominopage/backend/internal/platform/security"
+	"github.com/Okemwag/rominopage/backend/internal/platform/storage"
+	"github.com/Okemwag/rominopage/backend/internal/realtime"
 	"github.com/Okemwag/rominopage/backend/internal/tag"
 	"github.com/Okemwag/rominopage/backend/internal/task"
+	"github.com/Okemwag/rominopage/backend/internal/webform"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 )
@@ -37,24 +46,43 @@ type Config struct {
 	SessionTTL   time.Duration
 	CookieSecure bool
 	WebBaseURL   string
+	// Integrations (ADR 0007); all optional outside production.
+	CredentialsKey  string
+	MetaAppID       string
+	MetaAppSecret   string
+	MetaVerifyToken string
+	// MetaWhatsAppConfigID enables WhatsApp Embedded Signup.
+	MetaWhatsAppConfigID string
+	// Store holds message media; nil uses memory (tests only).
+	Store storage.Store
 }
 
 type Services struct {
-	Pool         *pgxpool.Pool
-	Log          *slog.Logger
-	Config       Config
-	Identity     *identity.Service
-	Organization *organization.Service
-	Authz        *authorization.Service
-	Contacts     *contact.Service
-	Companies    *company.Service
-	Activity     *activity.Service
-	CustomFields *customfield.Service
-	Pipelines    *pipeline.Service
-	Deals        *deal.Service
-	Leads        *lead.Service
-	Tasks        *task.Service
-	DataIO       *dataio.Service
+	Pool          *pgxpool.Pool
+	Log           *slog.Logger
+	Config        Config
+	Identity      *identity.Service
+	Organization  *organization.Service
+	Authz         *authorization.Service
+	Contacts      *contact.Service
+	Companies     *company.Service
+	Activity      *activity.Service
+	CustomFields  *customfield.Service
+	Pipelines     *pipeline.Service
+	Deals         *deal.Service
+	Leads         *lead.Service
+	Tasks         *task.Service
+	DataIO        *dataio.Service
+	Assignment    *assignment.Service
+	Integrations  *integration.Service
+	Meta          *meta.Service
+	WebForms      *webform.Service
+	Conversations *conversation.Service
+	WhatsApp      *whatsapp.Service
+	// Hub fans stream events out to SSE clients; the API runs it.
+	Hub      *realtime.Hub
+	Jobs     jobs.Inserter
+	webhooks []integration.Provider
 }
 
 func New(pool *pgxpool.Pool, inserter jobs.Inserter, log *slog.Logger, cfg Config) (*Services, error) {
@@ -64,18 +92,48 @@ func New(pool *pgxpool.Pool, inserter jobs.Inserter, log *slog.Logger, cfg Confi
 	}
 	contacts := contact.NewService(pool, inserter)
 	deals := &deal.Service{Pool: pool}
+	vault, err := secrets.New(cfg.CredentialsKey)
+	if err != nil {
+		return nil, err
+	}
+	if vault.Development {
+		log.Warn("CREDENTIALS_KEY not set: integration secrets use the public development key")
+	}
+	authz := authorization.NewService(pool)
+	leads := &lead.Service{Pool: pool, Contacts: contacts, Deals: deals, Jobs: inserter}
+	integrations := &integration.Service{Pool: pool, Vault: vault}
+	metaSvc := &meta.Service{Pool: pool, Graph: meta.NewGraph(cfg.MetaAppID, cfg.MetaAppSecret), Integrations: integrations,
+		Authz: authz, Leads: leads, WebBaseURL: cfg.WebBaseURL}
+	store := cfg.Store
+	if store == nil {
+		store = storage.NewMemory()
+	}
+	wa := &whatsapp.Service{Pool: pool, Client: whatsapp.NewClient(cfg.MetaAppID, cfg.MetaAppSecret), Integrations: integrations,
+		ConfigID: cfg.MetaWhatsAppConfigID}
 	return &Services{
+		WhatsApp:      wa,
+		Conversations: &conversation.Service{Pool: pool, Leads: leads, Contacts: contacts, Jobs: inserter, Store: store, Channel: wa},
+		Hub:           &realtime.Hub{Pool: pool, Log: log},
+		Jobs:          inserter,
+		Assignment:    &assignment.Service{Pool: pool},
+		Integrations:  integrations,
+		Meta:          metaSvc,
+		WebForms:      &webform.Service{Pool: pool, Leads: leads, Vault: vault, WebBaseURL: cfg.WebBaseURL},
+		webhooks: []integration.Provider{
+			meta.WebhookProvider{AppSecret: cfg.MetaAppSecret, VerifyToken: cfg.MetaVerifyToken},
+			whatsapp.WebhookProvider{AppSecret: cfg.MetaAppSecret, VerifyToken: cfg.MetaVerifyToken},
+		},
 		Pool: pool, Log: log, Config: cfg,
 		Identity:     idSvc,
 		Organization: organization.NewService(pool, inserter, pipeline.Seeder{}, lead.Seeder{}),
-		Authz:        authorization.NewService(pool),
+		Authz:        authz,
 		Contacts:     contacts,
 		Companies:    &company.Service{Pool: pool},
 		Activity:     &activity.Service{Pool: pool},
 		CustomFields: &customfield.Service{Pool: pool},
 		Pipelines:    &pipeline.Service{Pool: pool},
 		Deals:        deals,
-		Leads:        &lead.Service{Pool: pool, Contacts: contacts, Deals: deals},
+		Leads:        leads,
 		Tasks:        &task.Service{Pool: pool, Jobs: inserter},
 		DataIO:       &dataio.Service{Pool: pool, Jobs: inserter},
 	}, nil
@@ -106,6 +164,14 @@ func (s *Services) RouterOptions(base httpapi.Options) httpapi.Options {
 		&task.Handler{Svc: s.Tasks, WriteErr: writeErr},
 		&notification.Handler{Pool: s.Pool, WriteErr: writeErr},
 		&dataio.Handler{Svc: s.DataIO, WriteErr: writeErr},
+		&assignment.Handler{Svc: s.Assignment, WriteErr: writeErr},
+		&integration.Handler{Svc: s.Integrations, WriteErr: writeErr},
+		&meta.Handler{Svc: s.Meta, Log: s.Log, WriteErr: writeErr},
+		&integration.WebhookHandler{Pool: s.Pool, Jobs: s.Jobs, Log: s.Log, Providers: s.webhooks},
+		webform.NewHandler(s.WebForms, writeErr, base.TrustProxyHeaders),
+		&whatsapp.Handler{Svc: s.WhatsApp, WriteErr: writeErr},
+		&conversation.Handler{Svc: s.Conversations, WriteErr: writeErr},
+		&realtime.Handler{Pool: s.Pool, Hub: s.Hub, Authz: s.Authz, Log: s.Log},
 	}
 	return base
 }
@@ -135,6 +201,22 @@ func (s *Services) RegisterWorkers(workers *river.Workers, mailer mail.Sender, c
 		func() error {
 			return river.AddWorkerSafely(workers, &dataio.ImportWorker{Pool: s.Pool, Authz: s.Authz, Contacts: s.Contacts, Leads: s.Leads})
 		},
+		func() error { return river.AddWorkerSafely(workers, &assignment.SLAWorker{Pool: s.Pool, Jobs: s.Jobs}) },
+		func() error {
+			return river.AddWorkerSafely(workers, &integration.WebhookWorker{Pool: s.Pool, Jobs: s.Jobs, Providers: s.webhooks})
+		},
+		func() error { return river.AddWorkerSafely(workers, &meta.LeadWorker{Svc: s.Meta}) },
+		func() error {
+			return river.AddWorkerSafely(workers, &meta.ReconcileAllWorker{Svc: s.Meta, Jobs: s.Jobs})
+		},
+		func() error { return river.AddWorkerSafely(workers, &meta.ReconcileWorker{Svc: s.Meta}) },
+		func() error {
+			return river.AddWorkerSafely(workers, &conversation.InboundWorker{Svc: s.Conversations, Log: s.Log})
+		},
+		func() error { return river.AddWorkerSafely(workers, &conversation.SendWorker{Svc: s.Conversations}) },
+		func() error { return river.AddWorkerSafely(workers, &conversation.MediaWorker{Svc: s.Conversations}) },
+		func() error { return river.AddWorkerSafely(workers, &conversation.WakeWorker{Svc: s.Conversations}) },
+		func() error { return river.AddWorkerSafely(workers, &realtime.PurgeWorker{Pool: s.Pool}) },
 		func() error {
 			return river.AddWorkerSafely(workers, &dataio.ExportWorker{Pool: s.Pool, Authz: s.Authz, Contacts: s.Contacts, Leads: s.Leads, Deals: s.Deals})
 		},
@@ -153,4 +235,18 @@ func Mailer(apiKey, from string, log *slog.Logger) mail.Sender {
 		return mail.LogSender{Log: log}
 	}
 	return mail.NewResend(apiKey, from)
+}
+
+// PeriodicJobs are scheduled by the worker's River leader.
+func PeriodicJobs() []*river.PeriodicJob {
+	return []*river.PeriodicJob{
+		// Meta reconciliation (T011): catch leads whose webhooks never arrived.
+		river.NewPeriodicJob(river.PeriodicInterval(15*time.Minute), func() (river.JobArgs, *river.InsertOpts) {
+			return meta.ReconcileAllArgs{}, nil
+		}, nil),
+		// Stream events are only needed for reconnect replay (ADR 0008 §9).
+		river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) {
+			return realtime.PurgeArgs{}, nil
+		}, nil),
+	}
 }

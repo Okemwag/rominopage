@@ -72,3 +72,21 @@ func PrincipalFrom(ctx context.Context) (Principal, bool) {
 	p, ok := ctx.Value(principalKey{}).(Principal)
 	return p, ok
 }
+
+// RoleSystem marks the principal integrations and public forms act as.
+const RoleSystem = "system"
+
+// SystemPrincipal acts for integrations and public forms (ADR 0007): every
+// permission at "all" scope and no membership. Writes that record an actor
+// store NULL for it.
+func SystemPrincipal(orgID uuid.UUID) Principal {
+	return NewPrincipal(uuid.Nil, orgID, uuid.Nil, RoleSystem, grant(ScopeAll, AllPermissions()...))
+}
+
+// IsSystem reports whether the principal is SystemPrincipal.
+func (p Principal) IsSystem() bool { return p.MembershipID == uuid.Nil }
+
+// Actor is the membership to record as the actor, NULL for the system.
+func (p Principal) Actor() uuid.NullUUID {
+	return uuid.NullUUID{UUID: p.MembershipID, Valid: p.MembershipID != uuid.Nil}
+}

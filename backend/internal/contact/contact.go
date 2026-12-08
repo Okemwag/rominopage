@@ -304,13 +304,13 @@ func (s *Service) CreateTx(ctx context.Context, tx pgx.Tx, p authorization.Princ
 		}
 	}
 	owner := in.OwnerMembershipID
-	if owner == nil {
+	if owner == nil && !p.IsSystem() {
 		owner = &p.MembershipID
 	}
 	if err := checkOwner(ctx, tx, p, authorization.ContactUpdate, owner, in.OwnerTeamID); err != nil {
 		return Contact{}, err
 	}
-	fields, err := customfield.Validate(ctx, tx, p.OrganizationID, "contact", in.CustomFields, false)
+	fields, err := customfield.Validate(ctx, tx, p.OrganizationID, "contact", in.CustomFields, p.IsSystem())
 	if err != nil {
 		return Contact{}, err
 	}

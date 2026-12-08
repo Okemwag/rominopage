@@ -3,11 +3,14 @@
 package contact
 
 import (
+	"context"
 	"net/mail"
 	"regexp"
 	"strings"
 
 	"github.com/Okemwag/rominopage/backend/internal/platform/apperr"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/nyaruka/phonenumbers"
 )
 
@@ -92,4 +95,9 @@ func phoneDigits(q string) string {
 		d = d[1:]
 	}
 	return d
+}
+
+// OrgRegion is the organization's default phone region (e.g. "KE").
+func OrgRegion(ctx context.Context, tx pgx.Tx, orgID uuid.UUID) (string, error) {
+	return orgRegion(ctx, tx, orgID)
 }

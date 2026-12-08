@@ -2,7 +2,7 @@ export function AuthCard({ title, description, children, footer }: { title: stri
     return (
         <>
             <div className="rounded-2xl border border-border bg-card/80 p-6 shadow-xl backdrop-blur sm:p-8">
-                <h1 className="text-2xl font-semibold">{title}</h1>
+                <h1 tabIndex={-1} className="text-2xl font-semibold">{title}</h1>
                 {description && <p className="mt-2 text-sm text-muted-foreground">{description}</p>}
                 <div className="mt-6">{children}</div>
             </div>

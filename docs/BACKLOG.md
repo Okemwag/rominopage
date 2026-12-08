@@ -53,21 +53,52 @@ Exit condition: a business manually manages its complete lead-to-deal process wi
 
 ## Phase 2: automated lead acquisition
 
-| Epic | Deliverable | Status |
-| --- | --- | --- |
-| E11 | Assignment engine: round robin with a locked cursor, capacity, SLA escalation (T006) | Not started |
-| E12 | Integration registry, envelope-encrypted credentials, webhook inbox | Not started |
-| E13 | Meta Lead Ads: OAuth, pages/forms, verified webhooks, mapping, reconciliation (T003, T011) | Not started (needs F-META) |
-| E14b | Website forms (public submissions) | Not started |
+| Epic | Deliverable | Proof | Status |
+| --- | --- | --- | --- |
+| E11 | Assignment engine: round robin with a locked cursor (stored as a member position), load-balanced and first-available, capacity re-checked under a per-member lock, conditions by source and priority, first-response SLA with notify or reassign (T006); rules UI | `TestAssignmentRoundRobin` (10 concurrent leads split 5/5, capacity, nobody free → unassigned + alert), `TestAssignmentSLA` (stale timer, breach → reassign with a `lead.assigned` event and a system audit entry, answered lead untouched) | **Implemented, tested locally** |
+| E12 | Integration registry, envelope-encrypted credentials (AES-256-GCM, per-secret data key, AAD-bound), verified webhook inbox (verify → persist → enqueue → 200), reauthorization alerts; two-tenant isolation for all 11 new tables | `vault_test.go`; `TestMetaLeadAds` (bad signature 401 and not stored; redelivery stored once: 2 inbox rows for 2 distinct payloads, both processed); `TestTenantIsolation` fills every Phase 2 table for both tenants | **Implemented, tested locally** |
+| E13 | Meta Lead Ads: OAuth with single-use user-bound state, pages and forms, page subscription, webhook leads, question mapping, attribution, reconciliation every 15 min (T003, T011), revoked-token handling; a page belongs to one workspace | `TestMetaLeadAds` against a **fake Graph server** (connect, webhook → attributed + assigned lead, duplicates → one lead, missed webhook recovered, revoked token → `reauthorization_required`); `TestIngestConcurrent` (4 parallel ingests of one submission → 1 lead, 1 ref, 1 `lead.created`, 1 contact) | **Implemented, tested against a fake Graph only.** Not Done until a real Meta sandbox flow passes (needs F-META: app review for `leads_retrieval`, `pages_manage_metadata`) |
+| E14b | Website forms: builder, hosted page `/f/<key>`, iframe embed that passes the parent page and UTMs, per-form CORS allowlist (no credentials), honeypot + minimum fill time, per-form limit plus per-visitor limit when `TRUST_PROXY_HEADERS` is on, idempotent retries, UTM/page attribution, consent stored as a consent record, keyed IP hash, thank-you page limited to the form's websites, no fields asking for PINs or card details | `TestWebForms` (validation, origins, spam, retry, attribution, consent record, phishing guards); `TestSubmissionLimits`; live smoke | **Implemented, tested locally.** Direct API posts without `fill_ms` skip the fill-time check (honeypot and limits still apply) |
+| UI | Onboarding wizard (business → team → lead sources and reply time; resumes from the URL, idempotent finish), dashboard setup checklist and larger stat tiles with error and permission states, grouped sidebar, Integrations hub, source/SLA badges that update live, attribution panel, auto-assign on create | `pnpm test` (badges, embed snippet, routing), Playwright e2e suite; screenshots at 1440×900 and 390×844 | **Implemented.** No Playwright flows yet for onboarding, rules or forms (follow-up) |
+
+Phase 2 follow-ups (deferred from the Phase 2 review):
+- Real Meta sandbox run (F-META), then flip E13 to Done.
+- Rotating `CREDENTIALS_KEY` (re-wrap data keys) is not built; the key ID is stored for it.
+- Web form spam: no CAPTCHA yet. The rate limiter is in process memory, so limits are per API replica.
+- Retention: purge expired `oauth_states`, old `webhook_inbox` rows and form submissions past the retention policy (DELETE is revoked from the app role, so this needs a migrator-run job).
+- Integration health: `degraded` and per-capability health are not set yet; transient Graph failures only retry.
+- Move OAuth callback work (page subscription, form listing) into a job; it currently runs in the request.
+- SLA history: `sla_breached_at` means "currently breached"; add `sla_first_breached_at` for reply-time reporting (E20).
+- `custom:<key>` mappings land as notes; write them to custom fields after validation.
+- `meta_forms.form_status` stores Meta's raw value (`ACTIVE`); normalize when forms get filters.
+- Error codes: use `INTEGRATION_DISCONNECTED` / `PROVIDER_UNAVAILABLE` (SPEC §6) for Meta failures instead of `CONFLICT` / 500.
+- Pin `pg_temp` last in the older definer functions (00003, 00005), as 00012 now does.
+- Playwright flows for onboarding, assignment rules, web forms and the dashboard checklist (desktop and Pixel 7).
 
 ## Phase 3: unified inbox
 
-| Epic | Deliverable | Status |
-| --- | --- | --- |
-| E15 | Conversations and message storage, out-of-order status handling (T012) | Not started |
-| E16 | SSE real-time notifications with replay | Not started |
-| E17 | WhatsApp Cloud API: onboarding, templates, service window (T009, T010) | Not started (needs F-META/F-WA) |
-| E18 | Unified inbox frontend | Not started |
+Design: [ADR 0008](adr/0008-unified-inbox.md); plan: [phase-3.md](plans/phase-3.md).
+
+| Epic | Deliverable | Proof | Status |
+| --- | --- | --- | --- |
+| E15 | Conversations and messages (5 tenant tables, forced RLS, composite keys). Inbound: verified webhook persisted before ack, then a job per message, advisory lock per sender; an unknown number creates a contact and a `whatsapp` lead (auto-assigned), and the conversation follows the lead owner. Outbound: idempotent `client_message_id`, send job with outcome classes (transient, rate limited, invalid, authorization, unknown: never resent automatically), status ranks so late `sent` never overwrites `read` (T012), first reply moves the lead to `contacted`. Assign with version check, snooze with wake job, resolve/reopen, mark read, counts. Media through S3 (sniffed types, 5 MB uploads, sandboxed downloads) | `TestWhatsAppInbox` (new number → contact + lead + assignment, duplicates, out-of-order statuses, window, idempotent send, failure classes, revoked token, media, snooze); `TestWhatsAppStart`; two-tenant fixture in `TestTenantIsolation`; unit tests for templates, sniffing, previews | **Implemented, tested locally** |
+| E16 | Server-sent events: `stream_events` written in the business transaction, one LISTEN connection per API process, replay with `Last-Event-ID`, per-member visibility, membership re-checked on each heartbeat, hourly purge (24 h) | `TestInboxStream` (non-member 404, visibility, replay); `TestStreamEventPurge`; live smoke through the web proxy | **Implemented, tested locally.** Single region; replay covers the last hour (events purged after a day) |
+| E17 | WhatsApp Cloud API: connect with a system-user token or Embedded Signup, number ownership per workspace, app subscription, template sync, 24-hour window (free text only inside it, templates outside, `{{n}}` count checked), webhook routed by `phone_number_id` | `TestWhatsAppInbox`/`TestWhatsAppStart` against a **fake Cloud API server**; classify/translate/media-host unit tests | **Implemented, tested against a fake Cloud API only.** Embedded Signup unverified without a Meta sandbox. Not Done until a real flow passes (F-META/F-WA) |
+| E18 | Inbox UI: list with views (open, mine, unassigned, unread, snoozed, resolved) and search, thread with day lines, delivery ticks, failure reasons and safe resend, composer (Enter to send, attach/paste, template dialog with preview, window countdown), assign/snooze/resolve, live updates, sidebar badge, dashboard tile, Settings → WhatsApp, contact "WhatsApp" action (open or start with a template), phone layout | `pnpm test` (window, countdown, template rendering); live Playwright smoke at 1440×900 and 390×844 (seeded data, SSE, mark read, closed window, settings, contact action, no overflow) | **Implemented.** No committed Playwright flow yet (the e2e suite has no backend) |
+
+Phase 3 follow-ups:
+- Real Meta/WhatsApp sandbox run (F-META/F-WA), including Embedded Signup; then flip E17 to Done.
+- Committed e2e flows for the inbox against a seeded backend.
+- Message search across bodies (only names and numbers today), saved inbox views, keyboard shortcuts in the list.
+- Audio/video uploads and stickers outbound; template headers with media; interactive messages.
+- SSE across regions or many API replicas (each process holds one LISTEN connection). No per-member cap on open streams; streams don't re-check a revoked session (only membership) on heartbeat.
+- Retention (Kenya DPA): `webhook_inbox` keeps whole WhatsApp payloads (message text, phone numbers) with no purge or erasure path; River job args carry message text and template values. Purge processed payloads and pass IDs only in job args.
+- Outbound attachments are stored before the transaction commits; a rollback leaves an orphaned object (the store has no delete yet).
+- Template status changes only on a manual refresh: subscribe to `message_template_status_update` and sync periodically.
+- Failed receipts are all labelled `invalid_request:<code>`; map Meta's codes to classes.
+- Tests still missing: membership removed mid-stream, team-scope visibility, an assigner seeing unassigned threads, a 429 that keeps failing, a mixed-scope role assigning. Reference T009/T010 from the tests that prove them.
+- Inbox UI: "New messages" pill when scrolled up, draft notice when the window closes mid-typing, refetch fallback when the stream is down for long, Zod validation of the attachment response, the proxy's body limit only checks Content-Length.
+- Search escapes no `%`/`_` and has no trigram index; the stream_events NOTIFY fires per row (collapsed per transaction).
 
 ## Phase 4: automation, analytics and paid MVP launch
 

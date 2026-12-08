@@ -17,6 +17,7 @@ import (
 	"github.com/Okemwag/rominopage/backend/internal/platform/database"
 	httpapi "github.com/Okemwag/rominopage/backend/internal/platform/http"
 	"github.com/Okemwag/rominopage/backend/internal/platform/security"
+	"github.com/Okemwag/rominopage/backend/internal/platform/storage"
 	"github.com/Okemwag/rominopage/backend/internal/platform/telemetry"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
@@ -62,9 +63,15 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	store, err := storage.NewS3(storage.Config{Endpoint: cfg.S3Endpoint, Bucket: cfg.S3Bucket, Region: cfg.S3Region})
+	if err != nil {
+		return err
+	}
 	hasher := security.Hasher{Params: security.DefaultArgon2Params}
 	hasher.Params.MemoryKiB, hasher.Params.Iterations = cfg.Argon2MemoryKiB, cfg.Argon2Time
-	services, err := app.New(pool, inserter, log, app.Config{Hasher: hasher, SessionTTL: cfg.SessionTTL, CookieSecure: cfg.CookieSecure, WebBaseURL: cfg.WebBaseURL})
+	services, err := app.New(pool, inserter, log, app.Config{Hasher: hasher, SessionTTL: cfg.SessionTTL, CookieSecure: cfg.CookieSecure, WebBaseURL: cfg.WebBaseURL,
+		CredentialsKey: cfg.CredentialsKey, MetaAppID: cfg.MetaAppID, MetaAppSecret: cfg.MetaAppSecret, MetaVerifyToken: cfg.MetaVerifyToken,
+		MetaWhatsAppConfigID: cfg.MetaWhatsAppConfigID, Store: store})
 	if err != nil {
 		return err
 	}
@@ -83,6 +90,8 @@ func run(log *slog.Logger) error {
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+	// One LISTEN connection feeds every SSE stream; it ends with ctx.
+	go services.Hub.Run(ctx)
 	errs := make(chan error, 1)
 	go func() { errs <- server.ListenAndServe() }()
 	log.Info("api listening", "address", cfg.HTTPAddr, "environment", cfg.Environment)

@@ -46,6 +46,31 @@ type Appointment struct {
 	UpdatedAt         pgtype.Timestamptz
 }
 
+type AssignmentRule struct {
+	ID             pgtype.UUID
+	OrganizationID pgtype.UUID
+	Name           string
+	Priority       int32
+	Active         bool
+	Strategy       string
+	Conditions     []byte
+	NextPosition   int32
+	SlaMinutes     pgtype.Int4
+	SlaAction      string
+	Version        int32
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	DeletedAt      pgtype.Timestamptz
+}
+
+type AssignmentRuleMember struct {
+	OrganizationID pgtype.UUID
+	RuleID         pgtype.UUID
+	MembershipID   pgtype.UUID
+	Position       int32
+	MaxOpenLeads   pgtype.Int4
+}
+
 type AuditLog struct {
 	ID             pgtype.UUID
 	OrganizationID pgtype.UUID
@@ -181,6 +206,28 @@ type ContactVerificationCode struct {
 	CreatedAt      pgtype.Timestamptz
 }
 
+type Conversation struct {
+	ID                   pgtype.UUID
+	OrganizationID       pgtype.UUID
+	Channel              string
+	NumberID             pgtype.UUID
+	ContactID            pgtype.UUID
+	ExternalAddress      string
+	LeadID               pgtype.UUID
+	Status               string
+	SnoozedUntil         pgtype.Timestamptz
+	AssignedMembershipID pgtype.UUID
+	AssignedTeamID       pgtype.UUID
+	LastMessageAt        pgtype.Timestamptz
+	LastMessagePreview   string
+	LastMessageDirection pgtype.Text
+	LastInboundAt        pgtype.Timestamptz
+	UnreadCount          int32
+	Version              int32
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
 type CustomFieldDefinition struct {
 	ID             pgtype.UUID
 	OrganizationID pgtype.UUID
@@ -283,6 +330,20 @@ type DealTag struct {
 	CreatedAt      pgtype.Timestamptz
 }
 
+type FormSubmission struct {
+	ID                 pgtype.UUID
+	OrganizationID     pgtype.UUID
+	FormID             pgtype.UUID
+	ClientSubmissionID pgtype.Text
+	LeadID             pgtype.UUID
+	ContactID          pgtype.UUID
+	Data               []byte
+	PageUrl            pgtype.Text
+	Referrer           pgtype.Text
+	IpHash             []byte
+	CreatedAt          pgtype.Timestamptz
+}
+
 type IdempotencyKey struct {
 	OrganizationID pgtype.UUID
 	UserID         pgtype.UUID
@@ -293,6 +354,40 @@ type IdempotencyKey struct {
 	ResponseBody   []byte
 	CreatedAt      pgtype.Timestamptz
 	ExpiresAt      pgtype.Timestamptz
+}
+
+type Integration struct {
+	ID                pgtype.UUID
+	OrganizationID    pgtype.UUID
+	Provider          string
+	Status            string
+	DisplayName       string
+	ExternalAccountID pgtype.Text
+	ConnectedBy       pgtype.UUID
+	LastError         pgtype.Text
+	LastSyncedAt      pgtype.Timestamptz
+	Version           int32
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+}
+
+type IntegrationCredential struct {
+	OrganizationID pgtype.UUID
+	IntegrationID  pgtype.UUID
+	Name           string
+	KeyID          string
+	WrappedKey     []byte
+	Ciphertext     []byte
+	ExpiresAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type IntegrationRoute struct {
+	OrganizationID pgtype.UUID
+	Provider       string
+	ExternalID     string
+	TargetID       pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
 }
 
 type Invitation struct {
@@ -343,6 +438,10 @@ type Lead struct {
 	DeletedAt              pgtype.Timestamptz
 	CreatedAt              pgtype.Timestamptz
 	UpdatedAt              pgtype.Timestamptz
+	AssignmentRuleID       pgtype.UUID
+	SlaDueAt               pgtype.Timestamptz
+	SlaBreachedAt          pgtype.Timestamptz
+	Attribution            []byte
 }
 
 type LeadAssignment struct {
@@ -355,6 +454,14 @@ type LeadAssignment struct {
 	Reason               string
 	AssignedBy           pgtype.UUID
 	AssignedAt           pgtype.Timestamptz
+}
+
+type LeadExternalRef struct {
+	OrganizationID pgtype.UUID
+	Provider       string
+	ExternalID     string
+	LeadID         pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
 }
 
 type LeadSource struct {
@@ -398,6 +505,74 @@ type Membership struct {
 	UpdatedAt      pgtype.Timestamptz
 }
 
+type Message struct {
+	ID                 pgtype.UUID
+	OrganizationID     pgtype.UUID
+	ConversationID     pgtype.UUID
+	Direction          string
+	MessageType        string
+	Body               string
+	Status             string
+	ProviderMessageID  pgtype.Text
+	SentByMembershipID pgtype.UUID
+	ClientMessageID    pgtype.Text
+	TemplateName       pgtype.Text
+	TemplateLanguage   pgtype.Text
+	Media              []byte
+	MediaStatus        pgtype.Text
+	ReplyToMessageID   pgtype.UUID
+	ErrorCode          pgtype.Text
+	ErrorDetail        pgtype.Text
+	ProviderTimestamp  pgtype.Timestamptz
+	SentAt             pgtype.Timestamptz
+	DeliveredAt        pgtype.Timestamptz
+	ReadAt             pgtype.Timestamptz
+	FailedAt           pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
+type MessageTemplate struct {
+	ID                 pgtype.UUID
+	OrganizationID     pgtype.UUID
+	IntegrationID      pgtype.UUID
+	ProviderTemplateID string
+	Name               string
+	Language           string
+	Category           string
+	Status             string
+	Components         []byte
+	SyncedAt           pgtype.Timestamptz
+}
+
+type MetaForm struct {
+	ID               pgtype.UUID
+	OrganizationID   pgtype.UUID
+	PageRowID        pgtype.UUID
+	FormID           string
+	Name             string
+	FormStatus       string
+	Questions        []byte
+	Mapping          []byte
+	Enabled          bool
+	LastReconciledAt pgtype.Timestamptz
+	LeadsReceived    int32
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type MetaPage struct {
+	ID             pgtype.UUID
+	OrganizationID pgtype.UUID
+	IntegrationID  pgtype.UUID
+	PageID         string
+	Name           string
+	Subscribed     bool
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type MfaRecoveryCode struct {
 	ID        pgtype.UUID
 	UserID    pgtype.UUID
@@ -431,6 +606,17 @@ type Notification struct {
 	DedupeKey             pgtype.Text
 	ReadAt                pgtype.Timestamptz
 	CreatedAt             pgtype.Timestamptz
+}
+
+type OauthState struct {
+	ID             pgtype.UUID
+	OrganizationID pgtype.UUID
+	UserID         pgtype.UUID
+	Provider       string
+	StateHash      []byte
+	ExpiresAt      pgtype.Timestamptz
+	ConsumedAt     pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
 }
 
 type Organization struct {
@@ -543,6 +729,19 @@ type Session struct {
 	RevokedAt  pgtype.Timestamptz
 }
 
+type StreamEvent struct {
+	Seq                  int64
+	OrganizationID       pgtype.UUID
+	EventType            string
+	ResourceType         string
+	ResourceID           pgtype.UUID
+	AssignedMembershipID pgtype.UUID
+	AssignedTeamID       pgtype.UUID
+	AudienceMembershipID pgtype.UUID
+	Data                 []byte
+	CreatedAt            pgtype.Timestamptz
+}
+
 type Tag struct {
 	ID             pgtype.UUID
 	OrganizationID pgtype.UUID
@@ -608,4 +807,53 @@ type User struct {
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
 	MfaEnabledAt    pgtype.Timestamptz
+}
+
+type WebForm struct {
+	ID               pgtype.UUID
+	OrganizationID   pgtype.UUID
+	PublicKey        string
+	Name             string
+	Title            string
+	Description      string
+	Fields           []byte
+	SubmitLabel      string
+	SuccessMessage   string
+	RedirectUrl      pgtype.Text
+	AllowedOrigins   []string
+	ConsentText      pgtype.Text
+	Tags             []string
+	Active           bool
+	SubmissionsCount int32
+	CreatedBy        pgtype.UUID
+	Version          int32
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	DeletedAt        pgtype.Timestamptz
+}
+
+type WebhookInbox struct {
+	ID          pgtype.UUID
+	Provider    string
+	DedupeKey   string
+	Payload     []byte
+	Status      string
+	Attempts    int32
+	LastError   pgtype.Text
+	ReceivedAt  pgtype.Timestamptz
+	ProcessedAt pgtype.Timestamptz
+}
+
+type WhatsappNumber struct {
+	ID                 pgtype.UUID
+	OrganizationID     pgtype.UUID
+	IntegrationID      pgtype.UUID
+	WabaID             string
+	PhoneNumberID      string
+	DisplayPhoneNumber string
+	VerifiedName       string
+	QualityRating      pgtype.Text
+	Active             bool
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
 }

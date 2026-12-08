@@ -6,8 +6,23 @@ import type { NextRequest } from "next/server";
  * HttpOnly sf_session cookie stays first-party and the API's Origin (CSRF)
  * check sees the web origin. Only the headers the API needs are forwarded.
  */
-const FORWARD_REQUEST = ["accept", "content-type", "cookie", "origin", "idempotency-key", "x-request-id", "user-agent", "if-match"];
-const FORWARD_RESPONSE = ["content-type", "content-disposition", "set-cookie", "x-request-id", "idempotent-replayed", "retry-after", "cache-control"];
+const FORWARD_REQUEST = [
+    "accept", "content-type", "cookie", "origin", "idempotency-key", "x-request-id", "user-agent", "if-match",
+    // Provider webhooks (signature over the untouched body) and public-form CORS preflights.
+    "x-hub-signature-256", "access-control-request-method", "access-control-request-headers",
+    // Resuming the live-updates stream after a reconnect.
+    "last-event-id",
+];
+const FORWARD_RESPONSE = [
+    "content-type", "content-disposition", "set-cookie", "x-request-id", "idempotent-replayed", "retry-after", "cache-control",
+    // OAuth callbacks redirect back to settings; public forms answer CORS themselves.
+    "location", "vary", "access-control-allow-origin", "access-control-allow-methods", "access-control-allow-headers", "access-control-max-age",
+    // Attachments are served with these so the browser never sniffs or runs them.
+    "x-content-type-options", "content-security-policy", "content-length", "x-accel-buffering",
+];
+
+/** GET /v1/organizations/{id}/events is a long-lived SSE stream. */
+const isStream = (method: string, path: string[]) => method === "GET" && path.length === 3 && path[0] === "organizations" && path[2] === "events";
 
 /** Slightly above the API's own multipart cap, so the API returns the precise 413. */
 const MAX_BODY_BYTES = 7 << 20;
@@ -33,6 +48,9 @@ async function proxy(request: NextRequest, { params }: { params: Promise<{ path:
     if (clientIP) headers.set("x-forwarded-for", clientIP);
 
     const hasBody = request.method !== "GET" && request.method !== "HEAD";
+    // Streams live as long as the browser keeps them open; everything else
+    // gets a deadline.
+    const stream = isStream(request.method, path);
     let upstream: Response;
     try {
         upstream = await fetch(target, {
@@ -41,7 +59,7 @@ async function proxy(request: NextRequest, { params }: { params: Promise<{ path:
             body: hasBody ? await request.arrayBuffer() : undefined,
             redirect: "manual",
             cache: "no-store",
-            signal: AbortSignal.timeout(30_000),
+            signal: stream ? request.signal : AbortSignal.timeout(30_000),
         });
     } catch {
         return Response.json(
@@ -58,6 +76,8 @@ async function proxy(request: NextRequest, { params }: { params: Promise<{ path:
         const value = upstream.headers.get(name);
         if (value) out.set(name, value);
     }
+    // no-transform stops response compression from buffering the stream.
+    if (stream) out.set("cache-control", "no-store, no-transform");
     const body = upstream.status === 204 || upstream.status === 304 ? null : upstream.body;
     return new Response(body, { status: upstream.status, headers: out });
 }
@@ -67,4 +87,5 @@ export const POST = proxy;
 export const PUT = proxy;
 export const PATCH = proxy;
 export const DELETE = proxy;
+export const OPTIONS = proxy;
 export const dynamic = "force-dynamic";

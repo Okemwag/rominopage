@@ -201,7 +201,7 @@ func (s *Service) CreateTx(ctx context.Context, tx pgx.Tx, p authorization.Princ
 	}
 	q := salesdb.New(tx)
 	if err := q.InsertStageHistory(ctx, salesdb.InsertStageHistoryParams{ID: ids.New(), OrganizationID: p.OrganizationID, DealID: row.ID,
-		ToStageID: stage.ID, ToStatus: "open", ChangedBy: uuid.NullUUID{UUID: p.MembershipID, Valid: true}, Reason: pgtype.Text{String: "created", Valid: true}}); err != nil {
+		ToStageID: stage.ID, ToStatus: "open", ChangedBy: p.Actor(), Reason: pgtype.Text{String: "created", Valid: true}}); err != nil {
 		return Deal{}, err
 	}
 	if err := activity.Record(ctx, tx, activity.Entry{OrganizationID: p.OrganizationID, ActorID: p.MembershipID, DealID: row.ID, ContactID: in.ContactID,
@@ -490,7 +490,7 @@ func (s *Service) Move(ctx context.Context, p authorization.Principal, id uuid.U
 		}
 		if err := q.InsertStageHistory(ctx, salesdb.InsertStageHistoryParams{ID: ids.New(), OrganizationID: p.OrganizationID, DealID: id,
 			FromStageID: uuid.NullUUID{UUID: from.ID, Valid: true}, ToStageID: target.ID, FromStatus: pgtype.Text{String: row.Status, Valid: true},
-			ToStatus: newStatus, ChangedBy: uuid.NullUUID{UUID: p.MembershipID, Valid: true}, Reason: text(&in.Reason)}); err != nil {
+			ToStatus: newStatus, ChangedBy: p.Actor(), Reason: text(&in.Reason)}); err != nil {
 			return err
 		}
 		desc := fmt.Sprintf("Moved from %s to %s", from.Name, target.Name)

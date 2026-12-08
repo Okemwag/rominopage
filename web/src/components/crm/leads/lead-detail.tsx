@@ -1,6 +1,8 @@
 "use client";
 
+import { useNow } from "@/hooks/use-now";
 import { EnumSelect, OwnerSelect } from "@/components/crm/pickers";
+import { assignmentReason, SlaBadge, SourceBadge } from "@/components/crm/leads/lead-badges";
 import { RelatedTasks } from "@/components/crm/related";
 import { Timeline } from "@/components/crm/timeline";
 import { applyApiError, Field, FormError } from "@/components/forms/field";
@@ -23,7 +25,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronDown, KanbanSquare, MessageCircle, Phone, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -33,6 +35,7 @@ export function LeadDetail({ id }: { id: string }) {
     const { path, orgId, href, can, org } = useOrg();
     const router = useRouter();
     const queryClient = useQueryClient();
+    const now = useNow();
     const lid = { ...path, lead_id: id };
     const lead = useQuery({ queryKey: ["org", orgId, "leads", "detail", id], queryFn: () => unwrap(api.GET("/v1/organizations/{organization_id}/leads/{lead_id}", { params: { path: lid } })) });
     const contact = useQuery({
@@ -68,6 +71,8 @@ export function LeadDetail({ id }: { id: string }) {
                         <StatusBadge value={l.status} />
                         {l.temperature !== "unclassified" && <StatusBadge value={l.temperature} />}
                         <Badge>Score {l.score}</Badge>
+                        <SourceBadge type={l.source_type} name={l.source_name} />
+                        <SlaBadge lead={l} now={now} />
                         <span>{l.owner_name ? `Owned by ${l.owner_name}` : "Unassigned"}</span>
                     </span>
                 }
@@ -110,6 +115,7 @@ export function LeadDetail({ id }: { id: string }) {
                             {l.disqualification_reason && <><dt className="text-muted-foreground">Disqualified</dt><dd>{l.disqualification_reason}</dd></>}
                         </dl>
                     </Card>
+                    <AttributionCard attribution={l.attribution} />
                     {can("lead.assign") && !closed && <AssignCard lead={l} onSaved={refresh} />}
                     <QualificationCard lead={l} />
                     <RelatedTasks query={{ lead_id: l.id }} />
@@ -193,6 +199,38 @@ function EditLead({ lead: l, onSaved }: { lead: Lead; onSaved: () => void }) {
                 </form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** Attribution keys in display order, with labels (ADR 0007 §8). */
+const ATTRIBUTION_FIELDS: [string, string][] = [
+    ["campaign_name", "Campaign"], ["ad_name", "Ad"], ["form_name", "Form"], ["page_name", "Facebook page"], ["platform", "Platform"],
+    ["utm_source", "UTM source"], ["utm_medium", "UTM medium"], ["utm_campaign", "UTM campaign"], ["utm_term", "UTM term"], ["utm_content", "UTM content"],
+    ["page_url", "Submitted on"], ["referrer", "Referrer"], ["submitted_at", "Submitted"],
+];
+
+/** Where an automatically captured lead came from: ad, campaign, form or web page. */
+function AttributionCard({ attribution }: { attribution: Lead["attribution"] }) {
+    const values = attribution as Record<string, string>;
+    const rows = ATTRIBUTION_FIELDS.filter(([k]) => values[k]);
+    if (rows.length === 0) return null;
+    return (
+        <Card>
+            <CardHeader title="Where this lead came from" />
+            <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-2 p-4 text-sm">
+                {rows.map(([k, label]) => (
+                    <Fragment key={k}>
+                        <dt className="text-muted-foreground">{label}</dt>
+                        <dd className="min-w-0 break-words">
+                            {k === "page_url" || k === "referrer" ? (
+                                <a className="underline-offset-4 hover:underline" href={values[k]} target="_blank" rel="noopener noreferrer nofollow">{values[k]}</a>
+                            ) : k === "platform" ? (values[k] === "ig" ? "Instagram" : "Facebook")
+                                : k === "submitted_at" ? relativeTime(values[k]) : values[k]}
+                        </dd>
+                    </Fragment>
+                ))}
+            </dl>
+        </Card>
     );
 }
 
@@ -390,7 +428,7 @@ function Histories({ leadId }: { leadId: string }) {
             <ol className="space-y-2 p-4 text-sm">
                 {[
                     ...(statuses.data ?? []).map((s) => ({ at: s.changed_at, text: `${s.previous_status ? `${humanize(s.previous_status)} → ${humanize(s.new_status)}` : `Created as ${humanize(s.new_status).toLowerCase()}`}${s.reason && s.reason !== "created" ? ` · ${s.reason}` : ""}`, by: s.changed_by_name })),
-                    ...(assigns.data ?? []).map((a) => ({ at: a.assigned_at, text: `Assigned to ${a.assigned_name ?? "team"}${a.previous_name ? ` (was ${a.previous_name})` : ""}${a.reason ? ` · ${a.reason}` : ""}`, by: a.assigned_by_name })),
+                    ...(assigns.data ?? []).map((a) => ({ at: a.assigned_at, text: `Assigned to ${a.assigned_name ?? "team"}${a.previous_name ? ` (was ${a.previous_name})` : ""}${a.reason ? ` · ${assignmentReason(a.reason)}` : ""}`, by: a.assigned_by_name ?? (a.reason?.startsWith("rule:") || a.reason === "sla_escalation" ? "Automatic" : undefined) })),
                 ]
                     .sort((a, b) => b.at.localeCompare(a.at))
                     .map((h, i) => (

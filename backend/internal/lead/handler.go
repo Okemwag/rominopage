@@ -87,7 +87,8 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	f := ListFilter{Status: q.Get("status"), Temperature: q.Get("temperature"), Priority: q.Get("priority"), Query: q.Get("q"),
-		Unassigned: q.Get("unassigned") == "true", Deleted: q.Get("deleted") == "true", FollowUpDue: q.Get("follow_up_due") == "true"}
+		Unassigned: q.Get("unassigned") == "true", Deleted: q.Get("deleted") == "true", FollowUpDue: q.Get("follow_up_due") == "true",
+		SourceType: q.Get("source_type"), SLABreached: q.Get("sla_breached") == "true"}
 	for name, dst := range map[string]**uuid.UUID{"source_id": &f.SourceID, "owner_membership_id": &f.OwnerID, "contact_id": &f.ContactID, "tag_id": &f.TagID} {
 		if *dst, err = kit.QueryID(r, name); err != nil {
 			h.WriteErr(w, r, err)

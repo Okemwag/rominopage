@@ -148,7 +148,7 @@ func (s *Service) CreateAppointment(ctx context.Context, p authorization.Princip
 			Title: in.Title, Description: text(in.Description), Location: text(in.Location), StartsAt: pgtype.Timestamptz{Time: in.StartsAt, Valid: true},
 			EndsAt: pgtype.Timestamptz{Time: in.EndsAt, Valid: true}, Timezone: in.Timezone, OwnerMembershipID: *owner,
 			ContactID: nullUUID(in.ContactID), LeadID: nullUUID(in.LeadID), DealID: nullUUID(in.DealID), ReminderAt: in.reminder(),
-			CreatedBy: uuid.NullUUID{UUID: p.MembershipID, Valid: true}})
+			CreatedBy: p.Actor()})
 		if err := contact.FKError(err); err != nil {
 			return err
 		}

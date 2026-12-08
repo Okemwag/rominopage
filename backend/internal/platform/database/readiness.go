@@ -10,7 +10,7 @@ import (
 
 // SchemaContractVersion is the minimum core schema version this binary needs.
 // Bump it in the same change as the migration that sets the new version.
-const SchemaContractVersion = 11
+const SchemaContractVersion = 13
 
 type Readiness struct {
 	queries *platformdb.Queries

@@ -39,6 +39,23 @@ type Config struct {
 	// WebBaseURL builds links in emails; the first WEB_ORIGINS entry.
 	WebBaseURL string
 
+	// Integrations (ADR 0007). CredentialsKey encrypts provider secrets
+	// (base64, 32 bytes); a labelled development key is used when unset
+	// outside production. Meta settings are only needed to connect Meta.
+	CredentialsKey  string
+	MetaAppID       string
+	MetaAppSecret   string
+	MetaVerifyToken string
+	// MetaWhatsAppConfigID enables WhatsApp Embedded Signup (ADR 0008 §1);
+	// without it numbers are connected manually.
+	MetaWhatsAppConfigID string
+
+	// Object storage for message media (ADR 0008 §8): any S3-compatible
+	// endpoint; empty means AWS S3. Development defaults to the local S3Mock.
+	S3Endpoint string
+	S3Bucket   string
+	S3Region   string
+
 	// Worker
 	QueueConcurrency map[string]int
 
@@ -71,6 +88,26 @@ func Load() (Config, error) {
 	cfg.EmailFrom = value("EMAIL_FROM", "SalesFlow <onboarding@resend.dev>")
 	if len(cfg.WebOrigins) > 0 {
 		cfg.WebBaseURL = cfg.WebOrigins[0]
+	}
+	cfg.CredentialsKey = os.Getenv("CREDENTIALS_KEY")
+	cfg.MetaAppID, cfg.MetaAppSecret = os.Getenv("META_APP_ID"), os.Getenv("META_APP_SECRET")
+	cfg.MetaVerifyToken = os.Getenv("META_WEBHOOK_VERIFY_TOKEN")
+	cfg.MetaWhatsAppConfigID = os.Getenv("META_WHATSAPP_CONFIG_ID")
+	cfg.S3Endpoint, cfg.S3Bucket = os.Getenv("S3_ENDPOINT"), os.Getenv("S3_BUCKET")
+	cfg.S3Region = value("AWS_REGION", "us-east-1")
+	if cfg.Environment == "development" {
+		if cfg.S3Endpoint == "" {
+			cfg.S3Endpoint = "http://localhost:9090"
+		}
+		if cfg.S3Bucket == "" {
+			cfg.S3Bucket = "salesflow-local"
+		}
+	}
+	if cfg.S3Bucket == "" && cfg.Environment == "production" {
+		errs = append(errs, errors.New("S3_BUCKET is required in production"))
+	}
+	if cfg.CredentialsKey == "" && cfg.Environment == "production" {
+		errs = append(errs, errors.New("CREDENTIALS_KEY is required in production"))
 	}
 	if cfg.ResendAPIKey == "" && cfg.Environment == "production" {
 		errs = append(errs, errors.New("RESEND_API_KEY is required in production"))

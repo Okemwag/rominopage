@@ -3,6 +3,7 @@
 import { EnumSelect, OwnerSelect } from "@/components/crm/pickers";
 import { RelatedLeads, RelatedTasks } from "@/components/crm/related";
 import { Timeline } from "@/components/crm/timeline";
+import { WhatsAppAction } from "@/components/inbox/start";
 import { applyApiError, Field } from "@/components/forms/field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,7 +53,7 @@ export function ContactDetail({ id }: { id: string }) {
                 actions={
                     <>
                         {c.primary_phone && <Button asChild variant="outline" size="sm"><a href={`tel:${c.primary_phone}`}><Phone /> Call</a></Button>}
-                        {c.primary_phone && <Button asChild variant="outline" size="sm"><a href={`https://wa.me/${c.primary_phone.replace("+", "")}`} target="_blank" rel="noreferrer"><MessageCircle /> WhatsApp</a></Button>}
+                        <WhatsAppAction contactId={c.id} contactName={c.display_name} phone={c.primary_phone} />
                         {can("lead.create") && <Button asChild variant="blue" size="sm"><Link href={href(`/leads?new=1&contact_id=${c.id}`)}><Plus /> New lead</Link></Button>}
                         {can("contact.update") && <EditContact contact={c} onSaved={refresh} />}
                     </>

@@ -8,11 +8,15 @@ import { forwardRef, useEffect, useRef } from "react";
 type SelectProps = React.SelectHTMLAttributes<HTMLSelectElement>;
 
 /** Active members as owner options; value is the membership id. */
-export const OwnerSelect = forwardRef<HTMLSelectElement, SelectProps & { emptyLabel?: string }>(({ emptyLabel = "Unassigned", ...props }, ref) => {
+/** AUTO_ASSIGN is an OwnerSelect value meaning "let the assignment rules pick". */
+export const AUTO_ASSIGN = "auto";
+
+export const OwnerSelect = forwardRef<HTMLSelectElement, SelectProps & { emptyLabel?: string; allowAuto?: boolean }>(({ emptyLabel = "Unassigned", allowAuto, ...props }, ref) => {
     const members = useMembers();
     return (
         <Select ref={ref} {...props}>
             <option value="">{members.isPending ? "Loading…" : emptyLabel}</option>
+            {allowAuto && <option value={AUTO_ASSIGN}>Use assignment rules</option>}
             {members.data?.filter((m) => m.status === "active").map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}
         </Select>
     );

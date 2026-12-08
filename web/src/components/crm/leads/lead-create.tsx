@@ -1,7 +1,7 @@
 "use client";
 
 import { ContactPicker, useContactById, type PickedContact } from "@/components/crm/contact-picker";
-import { EnumSelect, OwnerSelect } from "@/components/crm/pickers";
+import { AUTO_ASSIGN, EnumSelect, OwnerSelect } from "@/components/crm/pickers";
 import { applyApiError, Field, FormError } from "@/components/forms/field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
@@ -19,7 +19,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 
 export function LeadCreateDialog({ autoOpen, contactId, onClose }: { autoOpen?: boolean; contactId?: string; onClose?: () => void }) {
-    const { path, orgId, href, org } = useOrg();
+    const { path, orgId, href, org, can } = useOrg();
     const router = useRouter();
     const queryClient = useQueryClient();
     const sources = useLeadSources();
@@ -62,8 +62,9 @@ export function LeadCreateDialog({ autoOpen, contactId, onClose }: { autoOpen?: 
                     purchase_timeframe: v.purchase_timeframe || undefined,
                     product_interest: v.product_interest || undefined,
                     requirements: v.requirements || undefined,
-                    owner_membership_id: v.owner_membership_id || undefined,
+                    owner_membership_id: v.owner_membership_id && v.owner_membership_id !== AUTO_ASSIGN ? v.owner_membership_id : undefined,
                     unassigned: !v.owner_membership_id || undefined,
+                    auto_assign: v.owner_membership_id === AUTO_ASSIGN || undefined,
                     next_follow_up_at: fromLocalInput(v.next_follow_up_at, org.timezone),
                 },
             }));
@@ -121,7 +122,7 @@ export function LeadCreateDialog({ autoOpen, contactId, onClose }: { autoOpen?: 
                     <Field label={`Budget (${org.currency})`} error={err.budget?.message}>{(p) => <Input {...p} inputMode="decimal" placeholder="e.g. 250,000" {...form.register("budget")} />}</Field>
                     <Field label="Priority">{(p) => <EnumSelect {...p} values={PRIORITIES} {...form.register("priority")} />}</Field>
                     <Field label="When do they want to buy?">{(p) => <EnumSelect {...p} values={TIMEFRAMES} emptyLabel="Not known yet" {...form.register("purchase_timeframe")} />}</Field>
-                    <Field label="Owner" hint="Leave unassigned to triage later.">{(p) => <OwnerSelect {...p} {...form.register("owner_membership_id")} />}</Field>
+                    <Field label="Owner" hint={can("lead.assign") ? "Or let your assignment rules choose and start the reply timer." : "Leave unassigned to triage later."}>{(p) => <OwnerSelect {...p} allowAuto={can("lead.assign")} {...form.register("owner_membership_id")} />}</Field>
                     <Field label="Next follow-up">{(p) => <Input {...p} type="datetime-local" {...form.register("next_follow_up_at")} />}</Field>
                     <Field label="Requirements" className="sm:col-span-2">{(p) => <Textarea {...p} placeholder="Location, size, features, timelines…" {...form.register("requirements")} />}</Field>
                     <div className="flex justify-end gap-2 sm:col-span-2">

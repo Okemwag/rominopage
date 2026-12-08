@@ -16,8 +16,8 @@ UPDATE lead_sources SET name = $3, active = $4 WHERE organization_id = $1 AND id
 -- name: InsertLead :one
 INSERT INTO leads (id, organization_id, contact_id, company_id, source_id, title, description, owner_membership_id, owner_team_id,
     status, priority, temperature, score, budget_minor, currency, product_interest, requirements, purchase_timeframe, next_action,
-    next_follow_up_at, qualification_data, custom_fields)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+    next_follow_up_at, qualification_data, custom_fields, assignment_rule_id, sla_due_at, attribution)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
 RETURNING *;
 
 -- name: GetLead :one
@@ -85,6 +85,8 @@ WHERE l.organization_id = @organization_id
   AND (sqlc.narg('temperature')::text IS NULL OR l.temperature = sqlc.narg('temperature')::text)
   AND (sqlc.narg('priority')::text IS NULL OR l.priority = sqlc.narg('priority')::text)
   AND (sqlc.narg('source_id')::uuid IS NULL OR l.source_id = sqlc.narg('source_id')::uuid)
+  AND (sqlc.narg('source_type')::text IS NULL OR src.source_type = sqlc.narg('source_type')::text)
+  AND (NOT @sla_breached::boolean OR (l.sla_breached_at IS NOT NULL AND l.first_response_at IS NULL))
   AND (sqlc.narg('owner_membership_id')::uuid IS NULL OR l.owner_membership_id = sqlc.narg('owner_membership_id')::uuid)
   AND (NOT @unassigned::boolean OR l.owner_membership_id IS NULL)
   AND (sqlc.narg('contact_id')::uuid IS NULL OR l.contact_id = sqlc.narg('contact_id')::uuid)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Okemwag/rominopage/backend/internal/platform/http/respond"
@@ -25,6 +26,15 @@ type Module any
 type publicRouter interface{ PublicRoutes(chi.Router) }
 type userRouter interface{ UserRoutes(chi.Router) }
 type tenantRouter interface{ TenantRoutes(chi.Router) }
+
+// externalRouter serves provider webhooks and public forms (ADR 0007 §7):
+// no cookies, no browser CSRF check and no app CORS; handlers answer CORS
+// themselves where needed.
+type externalRouter interface{ ExternalRoutes(chi.Router) }
+
+// streamRouter mounts long-lived streams (SSE): authenticated and
+// membership-checked, but without the request deadline (SPEC §9).
+type streamRouter interface{ StreamRoutes(chi.Router) }
 
 type Options struct {
 	Log               *slog.Logger
@@ -78,27 +88,49 @@ func NewRouter(opts Options) http.Handler {
 	})
 
 	limiter := mw.NewRateLimiter(opts.RateLimitPerSec, opts.RateLimitBurst)
-	router.Route("/v1", func(v1 chi.Router) {
-		v1.Use(mw.MaxBodyBytes(opts.MaxBodyBytes), mw.CORS(opts.WebOrigins), limiter.Middleware,
-			mw.OriginCheck(opts.WebOrigins, opts.SessionCookie))
-		if opts.Authenticate != nil {
-			v1.Use(opts.Authenticate)
-		}
-		v1.NotFound(notFound)
-		v1.MethodNotAllowed(methodNotAllowed)
-
-		// Request/response routes get a deadline. Long-lived streams
-		// (GET /v1/organizations/{organizationId}/events/stream, Phase 5) are
-		// mounted outside this group and must not hold a database
-		// transaction open for the life of the connection (spec §42.2).
-		v1.Group(func(r chi.Router) {
+	router.Route("/v1", func(root chi.Router) {
+		// CORS stays at the root so preflights reach it; it only answers the
+		// app's own origins, and external handlers answer theirs.
+		// Public form and webhook routes skip both: forms answer CORS
+		// themselves without credentials and limit per form; webhooks come
+		// from a few provider IPs that a per-IP limit would throttle.
+		root.Use(mw.MaxBodyBytes(opts.MaxBodyBytes), unlessExternal(mw.CORS(opts.WebOrigins)), unlessExternal(limiter.Middleware))
+		root.NotFound(notFound)
+		root.MethodNotAllowed(methodNotAllowed)
+		root.Group(func(r chi.Router) {
 			r.Use(chimw.Timeout(opts.RequestTimeout))
-			r.Get("/system", func(w http.ResponseWriter, r *http.Request) {
-				respond.Data(w, r, http.StatusOK, map[string]string{
-					"name": "salesflow", "api_version": "v1", "status": "foundation",
+			for _, m := range opts.Modules {
+				if e, ok := m.(externalRouter); ok {
+					e.ExternalRoutes(r)
+				}
+			}
+		})
+		root.Group(func(v1 chi.Router) {
+			v1.Use(mw.OriginCheck(opts.WebOrigins, opts.SessionCookie))
+			if opts.Authenticate != nil {
+				v1.Use(opts.Authenticate)
+			}
+
+			// Long-lived streams have no deadline and must not hold a database
+			// transaction open for the life of the connection (spec §42.2).
+			if opts.RequireAuth != nil && opts.RequireMembership != nil {
+				streams := v1.With(opts.RequireAuth, opts.RequireMembership)
+				for _, m := range opts.Modules {
+					if s, ok := m.(streamRouter); ok {
+						s.StreamRoutes(streams)
+					}
+				}
+			}
+			// Request/response routes get a deadline.
+			v1.Group(func(r chi.Router) {
+				r.Use(chimw.Timeout(opts.RequestTimeout))
+				r.Get("/system", func(w http.ResponseWriter, r *http.Request) {
+					respond.Data(w, r, http.StatusOK, map[string]string{
+						"name": "salesflow", "api_version": "v1", "status": "foundation",
+					})
 				})
+				mountModules(r, opts)
 			})
-			mountModules(r, opts)
 		})
 	})
 	return otelhttp.NewHandler(router, "http.server")
@@ -143,4 +175,22 @@ func notFound(w http.ResponseWriter, r *http.Request) {
 
 func methodNotAllowed(w http.ResponseWriter, r *http.Request) {
 	respond.Error(w, r, http.StatusMethodNotAllowed, respond.CodeMethodNotAllowed, "This method is not allowed for the resource.")
+}
+
+// externalPrefixes are the routes mounted by ExternalRoutes.
+var externalPrefixes = []string{"/v1/public/", "/v1/webhooks/"}
+
+func unlessExternal(m func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		wrapped := m(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for _, p := range externalPrefixes {
+				if strings.HasPrefix(r.URL.Path, p) {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+			wrapped.ServeHTTP(w, r)
+		})
+	}
 }

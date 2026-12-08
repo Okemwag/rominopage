@@ -15,6 +15,7 @@ import (
 	"github.com/Okemwag/rominopage/backend/internal/platform/database"
 	"github.com/Okemwag/rominopage/backend/internal/platform/jobs"
 	"github.com/Okemwag/rominopage/backend/internal/platform/security"
+	"github.com/Okemwag/rominopage/backend/internal/platform/storage"
 	"github.com/Okemwag/rominopage/backend/internal/platform/telemetry"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
@@ -64,8 +65,14 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	store, err := storage.NewS3(storage.Config{Endpoint: cfg.S3Endpoint, Bucket: cfg.S3Bucket, Region: cfg.S3Region})
+	if err != nil {
+		return err
+	}
 	hasher := security.Hasher{Params: security.DefaultArgon2Params}
-	services, err := app.New(pool, inserter, log, app.Config{Hasher: hasher, SessionTTL: cfg.SessionTTL, WebBaseURL: cfg.WebBaseURL})
+	services, err := app.New(pool, inserter, log, app.Config{Hasher: hasher, SessionTTL: cfg.SessionTTL, WebBaseURL: cfg.WebBaseURL,
+		CredentialsKey: cfg.CredentialsKey, MetaAppID: cfg.MetaAppID, MetaAppSecret: cfg.MetaAppSecret, MetaVerifyToken: cfg.MetaVerifyToken,
+		MetaWhatsAppConfigID: cfg.MetaWhatsAppConfigID, Store: store})
 	if err != nil {
 		return err
 	}
@@ -77,9 +84,10 @@ func run(log *slog.Logger) error {
 		log.Warn("RESEND_API_KEY not set: emails are logged, not sent")
 	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:  queues,
-		Workers: workers,
-		Logger:  log,
+		Queues:       queues,
+		Workers:      workers,
+		Logger:       log,
+		PeriodicJobs: app.PeriodicJobs(),
 	})
 	if err != nil {
 		return err
