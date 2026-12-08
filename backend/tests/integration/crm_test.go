@@ -46,7 +46,7 @@ func (h *harness) path(p string) string { return h.prefix + p }
 func (h *harness) member(roleKey string) (*client, string) {
 	h.t.Helper()
 	email := uniqueEmail(roleKey)
-	after := len(h.st.mailer.sent)
+	after := h.st.mailer.count()
 	expectStatus(h.t, h.owner.do("POST", h.path("/invitations"), map[string]any{"email": email, "role_key": roleKey}), 201)
 	token, _ := h.st.mailer.waitFor(h.t, email, reToken, after)
 	token, _ = url.QueryUnescape(token)
@@ -63,7 +63,7 @@ func TestIdentityEmailFlows(t *testing.T) {
 
 	t.Run("AUTH-003 email verification link", func(t *testing.T) {
 		c, email := newClient(t, st.srv), uniqueEmail("verify")
-		after := len(st.mailer.sent)
+		after := st.mailer.count()
 		expectStatus(t, c.do("POST", "/v1/auth/register", map[string]any{"email": email, "password": "correct horse battery", "full_name": "V"}), 201)
 		token, _ := st.mailer.waitFor(t, email, reToken, after)
 		token, _ = url.QueryUnescape(token)
@@ -78,7 +78,7 @@ func TestIdentityEmailFlows(t *testing.T) {
 	t.Run("AUTH-004 password reset revokes sessions", func(t *testing.T) {
 		c, email := newClient(t, st.srv), uniqueEmail("reset")
 		expectStatus(t, c.do("POST", "/v1/auth/register", map[string]any{"email": email, "password": "correct horse battery", "full_name": "R"}), 201)
-		after := len(st.mailer.sent)
+		after := st.mailer.count()
 		anon := newClient(t, st.srv)
 		expectStatus(t, anon.do("POST", "/v1/auth/forgot-password", map[string]any{"email": email}), 202)
 		expectStatus(t, anon.do("POST", "/v1/auth/forgot-password", map[string]any{"email": uniqueEmail("nobody")}), 202)
@@ -92,7 +92,7 @@ func TestIdentityEmailFlows(t *testing.T) {
 
 	t.Run("AUTH-005/012 email OTP two-step and recovery codes", func(t *testing.T) {
 		c, email := newClient(t, st.srv), uniqueEmail("mfa")
-		after := len(st.mailer.sent)
+		after := st.mailer.count()
 		expectStatus(t, c.do("POST", "/v1/auth/register", map[string]any{"email": email, "password": "correct horse battery", "full_name": "M"}), 201)
 		expectStatus(t, c.do("POST", "/v1/auth/mfa/setup", nil), 403) // email not verified yet
 		token, after := st.mailer.waitFor(t, email, reToken, after)
@@ -148,7 +148,7 @@ func TestTeamAndMembers(t *testing.T) {
 
 	// Wrong account cannot accept someone else's invitation.
 	invitee := uniqueEmail("invitee")
-	after := len(st.mailer.sent)
+	after := st.mailer.count()
 	expectStatus(t, h.owner.do("POST", h.path("/invitations"), map[string]any{"email": invitee, "role_key": "viewer"}), 201)
 	token, _ := st.mailer.waitFor(t, invitee, reToken, after)
 	token, _ = url.QueryUnescape(token)
@@ -251,7 +251,7 @@ func TestContacts(t *testing.T) {
 	expectStatus(t, r, 201)
 	wid := r.data()["id"].(string)
 	ident := r.data()["identities"].([]any)[0].(map[string]any)
-	after := len(st.mailer.sent)
+	after := st.mailer.count()
 	expectStatus(t, h.owner.do("POST", h.path(fmt.Sprintf("/contacts/%s/identities/%s/verification", wid, ident["id"])), nil), 202)
 	code, _ := st.mailer.waitFor(t, ident["value"].(string), reCode, after)
 	r = h.owner.do("POST", h.path(fmt.Sprintf("/contacts/%s/identities/%s/verification/confirm", wid, ident["id"])), map[string]any{"code": code})

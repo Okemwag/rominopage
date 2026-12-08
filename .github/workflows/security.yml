@@ -25,6 +25,7 @@ jobs:
       contents: read
       id-token: write
       security-events: write
+      actions: read # upload-sarif reads the workflow run
     strategy:
       fail-fast: false
       matrix:
@@ -89,6 +90,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read # upload-sarif reads the workflow run
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,6 +127,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read # upload-sarif reads the workflow run
     strategy:
       fail-fast: false
       matrix:
@@ -158,6 +161,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
+      actions: read # upload-sarif reads the workflow run
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

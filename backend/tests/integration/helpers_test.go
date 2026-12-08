@@ -142,6 +142,14 @@ func (m *recordingMailer) Send(_ context.Context, msg mail.Message) error {
 	return nil
 }
 
+// count is how many emails have been sent so far (the worker appends
+// concurrently, so read it under the lock).
+func (m *recordingMailer) count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.sent)
+}
+
 // waitFor returns the newest email to `to` whose text matches re, waiting up
 // to 10 s for the worker, and the first capture group.
 func (m *recordingMailer) waitFor(t *testing.T, to string, re *regexp.Regexp, after int) (string, int) {

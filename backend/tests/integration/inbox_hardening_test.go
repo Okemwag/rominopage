@@ -227,9 +227,9 @@ func TestInboxStreamLifecycle(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go st.app.Hub.Run(ctx)
-	old := realtime.Heartbeat
-	realtime.Heartbeat = 300 * time.Millisecond
-	t.Cleanup(func() { realtime.Heartbeat = old })
+	old := realtime.Heartbeat()
+	realtime.SetHeartbeat(300 * time.Millisecond)
+	t.Cleanup(func() { realtime.SetHeartbeat(old) })
 	h := newHarness(t, st, "")
 
 	removed, removedMember := h.member("agent")

@@ -40,14 +40,14 @@ lint-go:
 	cd backend && test -z "$$(gofmt -l .)" && go vet ./...
 
 test-go:
-	cd backend && go test ./...
+	cd backend && go test -race ./...
 
 test-db:
 	cd backend && \
 	TEST_MIGRATOR_DATABASE_URL='postgres://salesflow_migrator:migrator_local_only@$(PG)/$(TEST_DB)?sslmode=disable' \
 	TEST_APP_DATABASE_URL='postgres://salesflow_app:app_local_only@$(PG)/$(TEST_DB)?sslmode=disable' \
 	TEST_DISPATCHER_DATABASE_URL='postgres://salesflow_dispatcher:dispatcher_local_only@$(PG)/$(TEST_DB)?sslmode=disable' \
-	go test -count=1 ./tests/integration/...
+	go test -race -count=1 ./tests/integration/...
 
 typecheck:
 	cd web && pnpm exec tsc --noEmit

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Okemwag/rominopage/backend/db/generated/inboxdb"
@@ -24,9 +25,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Heartbeat is how often an idle stream sends a comment and re-checks the
-// member's access.
-var Heartbeat = 25 * time.Second
+// heartbeat is how often an idle stream sends a comment and re-checks the
+// member's access, in nanoseconds. Atomic so tests can shorten it while
+// streams run.
+var heartbeat atomic.Int64
+
+func init() { heartbeat.Store(int64(25 * time.Second)) }
+
+// Heartbeat returns the current heartbeat interval.
+func Heartbeat() time.Duration { return time.Duration(heartbeat.Load()) }
+
+// SetHeartbeat changes the interval (tests); streams opened afterwards use it.
+func SetHeartbeat(d time.Duration) { heartbeat.Store(int64(d)) }
 
 // streamPage matches the LIMIT in StreamEventsAfter.
 const streamPage = 500
@@ -198,7 +208,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if len(rows) > 0 {
-			_ = rc.SetWriteDeadline(time.Now().Add(Heartbeat * 2))
+			_ = rc.SetWriteDeadline(time.Now().Add(Heartbeat() * 2))
 			return len(rows), rc.Flush()
 		}
 		return 0, nil
@@ -214,7 +224,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	if err := send(); err != nil {
 		return
 	}
-	tick := time.NewTicker(Heartbeat)
+	tick := time.NewTicker(Heartbeat())
 	defer tick.Stop()
 	for {
 		select {
@@ -246,7 +256,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 			}); err != nil {
 				return
 			}
-			_ = rc.SetWriteDeadline(time.Now().Add(Heartbeat * 2))
+			_ = rc.SetWriteDeadline(time.Now().Add(Heartbeat() * 2))
 			if _, err := fmt.Fprint(w, ": heartbeat\n\n"); err != nil {
 				return
 			}
