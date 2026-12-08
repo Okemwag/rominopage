@@ -1,0 +1,10 @@
+---
+- name: Hardened SonarQube host
+  hosts: sonarqube
+  become: true
+  vars:
+    hardening_allowed_tcp_ports: ["80", "443"]
+  roles:
+    - hardening
+    - docker
+    - sonarqube

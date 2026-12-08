@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Okemwag/rominopage/backend/internal/identity"
 	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/Okemwag/rominopage/backend/db/generated/inboxdb"
@@ -31,10 +33,44 @@ const streamPage = 500
 
 // Handler serves GET /v1/organizations/{organization_id}/events.
 type Handler struct {
-	Pool  *pgxpool.Pool
-	Hub   *Hub
-	Authz *authorization.Service
-	Log   *slog.Logger
+	Pool     *pgxpool.Pool
+	Hub      *Hub
+	Authz    *authorization.Service
+	Sessions SessionChecker
+	Log      *slog.Logger
+
+	mu   sync.Mutex
+	open map[uuid.UUID]int // streams per membership in this process
+}
+
+// SessionChecker re-validates the session a stream was opened with.
+type SessionChecker interface {
+	SessionActive(ctx context.Context, userID, sessionID uuid.UUID) (bool, error)
+}
+
+// MaxStreamsPerMember bounds one member's open streams per API process
+// (tabs and devices); each stream queries on every wake-up.
+const MaxStreamsPerMember = 10
+
+func (h *Handler) acquire(member uuid.UUID) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.open == nil {
+		h.open = map[uuid.UUID]int{}
+	}
+	if h.open[member] >= MaxStreamsPerMember {
+		return false
+	}
+	h.open[member]++
+	return true
+}
+
+func (h *Handler) release(member uuid.UUID) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.open[member]--; h.open[member] <= 0 {
+		delete(h.open, member)
+	}
 }
 
 // StreamRoutes are mounted outside the request-timeout group, with
@@ -94,7 +130,13 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p := kit.Principal(r)
 	userID, _ := database.UserFromContext(ctx)
+	auth, _ := identity.AuthFrom(r)
 	rc := http.NewResponseController(w)
+	if !h.acquire(p.MembershipID) {
+		respond.Error(w, r, http.StatusTooManyRequests, respond.CodeRateLimited, "Too many live connections are open. Close some tabs and try again.")
+		return
+	}
+	defer h.release(p.MembershipID)
 
 	var f filter
 	var last int64
@@ -185,6 +227,12 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-tick.C:
+			// Still signed in (not signed out or revoked elsewhere)?
+			if h.Sessions != nil && auth.SessionID != uuid.Nil {
+				if ok, err := h.Sessions.SessionActive(ctx, userID, auth.SessionID); err != nil || !ok {
+					return
+				}
+			}
 			// Still a member, with the same access? A removed member's
 			// stream ends here (SPEC §9).
 			np, err := h.Authz.Resolve(ctx, p.OrganizationID, userID)

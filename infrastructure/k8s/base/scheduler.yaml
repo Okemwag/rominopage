@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scheduler
+  labels:
+    app.kubernetes.io/name: salesflow
+    app.kubernetes.io/component: scheduler
+    app.kubernetes.io/part-of: salesflow
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {app.kubernetes.io/component: scheduler}
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: salesflow
+        app.kubernetes.io/component: scheduler
+        app.kubernetes.io/part-of: salesflow
+    spec:
+      serviceAccountName: scheduler
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/component: scheduler}
+      initContainers:
+        # Cloud SQL Auth Proxy as a native sidecar: starts first, stops last.
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.24.0@sha256:ebc23580c7bedd79648a0d678d3cf1d37d51acb6ae4cebc922fdce288ad6bd4d
+          restartPolicy: Always
+          envFrom:
+            - configMapRef: {name: cloudsql-proxy}
+          ports:
+            - {name: proxy-health, containerPort: 9801}
+          startupProbe:
+            httpGet: {path: /startup, port: proxy-health}
+            periodSeconds: 1
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /liveness, port: proxy-health}
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+
+      containers:
+        - name: scheduler
+          image: salesflow-backend
+          command: ["/app/scheduler"]
+          envFrom:
+            - configMapRef: {name: backend-config}
+            - secretRef: {name: scheduler-env}
+          env:
+            - {name: DB_MAX_CONNS, value: "4"}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 256Mi}

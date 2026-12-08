@@ -268,5 +268,5 @@ B§37.2, T001–T030, is mandatory. Each test ID is referenced from the test tha
 | --- | --- |
 | DEC-02 | KRA eTIMS e-invoicing obligations and design (B§31.4, A§24.5) |
 | DEC-03 | Annual discount and billing intervals |
-| DEC-05 | Production hosting provider and region (data residency and cross-border assessment) |
+| DEC-05 | Hosting region (data residency and cross-border assessment). Provider decided: Google Cloud, default region `africa-south1` (ADR 0009) |
 | DEC-06 | Transactional email provider (Resend or SES) and the SMS provider contract |

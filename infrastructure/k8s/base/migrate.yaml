@@ -1,0 +1,77 @@
+# Migrations run on every sync as the schema owner: a Sync-phase hook in
+# wave 0, after its ServiceAccount, ConfigMaps and secrets (waves -2/-1) and
+# before the worker and scheduler (wave 1) and the api (wave 2). A PreSync
+# hook would run before any of those exist on the first sync. They are forward-only and compatible with the running version
+# (database-design skill), so the rollout can still be rolled back.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  labels:
+    app.kubernetes.io/name: salesflow
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/part-of: salesflow
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: salesflow
+        app.kubernetes.io/component: migrate
+        app.kubernetes.io/part-of: salesflow
+    spec:
+      serviceAccountName: migrate
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # Cloud SQL Auth Proxy as a native sidecar: starts first, stops last.
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.24.0@sha256:ebc23580c7bedd79648a0d678d3cf1d37d51acb6ae4cebc922fdce288ad6bd4d
+          restartPolicy: Always
+          envFrom:
+            - configMapRef: {name: cloudsql-proxy}
+          ports:
+            - {name: proxy-health, containerPort: 9801}
+          startupProbe:
+            httpGet: {path: /startup, port: proxy-health}
+            periodSeconds: 1
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /liveness, port: proxy-health}
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+
+      containers:
+        - name: migrate
+          image: salesflow-backend
+          command: ["/app/migrate", "up"]
+          envFrom:
+            - secretRef: {name: migrate-env}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}

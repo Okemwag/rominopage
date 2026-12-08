@@ -1,0 +1,7 @@
+---
+- name: Bootstrap Argo CD on the GKE cluster
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - argocd_bootstrap

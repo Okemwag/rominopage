@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 	"github.com/google/uuid"
 )
 
@@ -26,6 +27,8 @@ var ErrNotFound = errors.New("storage: object not found")
 type Store interface {
 	Put(ctx context.Context, key, contentType string, body []byte) error
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
+	// Delete removes an object; a missing one is not an error.
+	Delete(ctx context.Context, key string) error
 }
 
 // Key builds a tenant-prefixed object key.
@@ -57,7 +60,12 @@ func NewS3(cfg Config) (*S3, error) {
 	if region == "" {
 		region = "us-east-1"
 	}
-	opts := s3.Options{Region: region, UsePathStyle: true}
+	// Checksums only when an operation requires them: S3-compatible stores
+	// (Google Cloud Storage's XML API, S3Mock) reject the SDK's default
+	// trailing checksums on uploads.
+	opts := s3.Options{Region: region, UsePathStyle: true,
+		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
+		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired}
 	if cfg.Endpoint != "" {
 		opts.BaseEndpoint = aws.String(cfg.Endpoint)
 	}
@@ -89,4 +97,16 @@ func (s *S3) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("storage get: %w", err)
 	}
 	return out.Body, nil
+}
+
+func (s *S3) Delete(ctx context.Context, key string) error {
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: &s.bucket, Key: &key})
+	// S3 answers 204 for a missing object; Cloud Storage answers 404
+	// NoSuchKey. Either way it's gone, which is what Delete promises.
+	var noKey *types.NoSuchKey
+	var apiErr smithy.APIError
+	if err != nil && !errors.As(err, &noKey) && !(errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchKey") {
+		return fmt.Errorf("storage delete: %w", err)
+	}
+	return nil
 }

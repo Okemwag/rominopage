@@ -1,0 +1,18 @@
+# Narrow, justified, expiring suppressions only (security-scanning skill).
+# Each entry: id, paths if possible, statement (why it is safe), expired_at.
+misconfigurations:
+  - id: AVD-KSV-0125
+    statement: >-
+      "Restrict container images to trusted registries" uses Trivy's own
+      allow-list; ours is enforced at admission by the restrict-registries
+      Kyverno policy (Artifact Registry and the Cloud SQL proxy only).
+    expired_at: 2027-06-30
+  - id: GCP-0031
+    paths: ["modules/salesflow/sonarqube.tf", "infrastructure/terraform/modules/salesflow/sonarqube.tf"]
+    statement: >-
+      The SonarQube VM needs a public address because GitHub-hosted runners
+      upload analyses to it. Only 80/443 are open (Caddy TLS, SonarQube auth);
+      SSH is IAP-only. Revisit if CI moves to self-hosted runners in the VPC.
+    expired_at: 2027-06-30
+vulnerabilities: []
+secrets: []

@@ -1,0 +1,3 @@
+---
+hardening_allowed_tcp_ports: []
+hardening_journal_max_use: 1G

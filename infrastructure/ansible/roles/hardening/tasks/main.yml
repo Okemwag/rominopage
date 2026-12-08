@@ -1,0 +1,141 @@
+---
+- name: Install security packages
+  ansible.builtin.apt:
+    name: [unattended-upgrades, apt-listchanges, ufw, fail2ban, auditd, chrony, needrestart]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable automatic security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Reboot automatically at night when an update needs it
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/51salesflow-reboot
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "02:30";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Harden sshd (keys only through OS Login, no root)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/50-salesflow.conf
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      X11Forwarding no
+      AllowAgentForwarding no
+      AllowTcpForwarding no
+      MaxAuthTries 3
+      LoginGraceTime 30
+      ClientAliveInterval 300
+      ClientAliveCountMax 2
+    owner: root
+    group: root
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart sshd
+
+- name: Kernel and network hardening
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-salesflow.conf
+    reload: true
+  loop: "{{ settings | dict2items }}"
+  vars:
+    settings:
+      net.ipv4.conf.all.accept_redirects: 0
+      net.ipv4.conf.all.send_redirects: 0
+      net.ipv4.conf.all.accept_source_route: 0
+      net.ipv4.conf.all.rp_filter: 1
+      net.ipv4.conf.all.log_martians: 1
+      net.ipv4.tcp_syncookies: 1
+      net.ipv6.conf.all.accept_redirects: 0
+      kernel.kptr_restrict: 2
+      kernel.dmesg_restrict: 1
+      kernel.unprivileged_bpf_disabled: 1
+      fs.protected_hardlinks: 1
+      fs.protected_symlinks: 1
+      fs.suid_dumpable: 0
+
+- name: Firewall default deny inbound
+  community.general.ufw:
+    default: deny
+    direction: incoming
+
+- name: Firewall allow outbound
+  community.general.ufw:
+    default: allow
+    direction: outgoing
+
+- name: Allow SSH (only reachable from IAP by the VPC firewall)
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+
+- name: Allow service ports
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: "{{ hardening_allowed_tcp_ports }}"
+
+- name: Enable the firewall
+  community.general.ufw:
+    state: enabled
+    logging: "low"
+
+- name: Protect SSH with fail2ban
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.d/sshd.local
+    content: |
+      [sshd]
+      enabled = true
+      maxretry = 5
+      bantime = 1h
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Audit changes to identity and privilege files
+  ansible.builtin.copy:
+    dest: /etc/audit/rules.d/50-salesflow.rules
+    content: |
+      -w /etc/passwd -p wa -k identity
+      -w /etc/group -p wa -k identity
+      -w /etc/shadow -p wa -k identity
+      -w /etc/sudoers -p wa -k privilege
+      -w /etc/sudoers.d/ -p wa -k privilege
+      -w /etc/ssh/sshd_config.d/ -p wa -k sshd
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Reload audit rules
+
+- name: Cap journald disk use
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/journald.conf
+    regexp: "^#?SystemMaxUse="
+    line: "SystemMaxUse={{ hardening_journal_max_use }}"
+  notify: Restart journald
+
+- name: Enable security services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [unattended-upgrades, fail2ban, auditd, chrony]

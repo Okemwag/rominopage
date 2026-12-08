@@ -84,6 +84,8 @@ type Querier interface {
 	UpsertMetaForm(ctx context.Context, arg UpsertMetaFormParams) (MetaForm, error)
 	UpsertMetaPage(ctx context.Context, arg UpsertMetaPageParams) (MetaPage, error)
 	UpsertRoute(ctx context.Context, arg UpsertRouteParams) error
+	// Read by tenant jobs that refer to a stored webhook instead of copying it.
+	WebhookPayload(ctx context.Context, arg WebhookPayloadParams) ([]byte, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -1,0 +1,13 @@
+---
+argocd_bootstrap_chart_version: "10.20.6"
+# Must match repoURL in infrastructure/argocd exactly: Argo CD picks
+# repository credentials by URL.
+argocd_bootstrap_repo_url: git@github.com:Okemwag/rominopage.git
+argocd_bootstrap_repo_ssh_key: "{{ vault_argocd_repo_ssh_key }}"
+# Google Workspace SSO through Dex. Leave empty for the first bootstrap; the
+# local admin is disabled once SSO works (argocd_bootstrap_admin_enabled: false).
+argocd_bootstrap_url: ""
+argocd_bootstrap_google_client_id: ""
+argocd_bootstrap_google_client_secret: ""
+argocd_bootstrap_admin_enabled: true
+argocd_bootstrap_root_app: "{{ playbook_dir }}/../../argocd/bootstrap/root-{{ salesflow_env }}.yaml"

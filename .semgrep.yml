@@ -1,0 +1,43 @@
+# Project-specific rules, run with the registry rulesets in CI
+# (security-scanning skill).
+rules:
+  - id: salesflow-sql-string-building
+    languages: [go]
+    severity: ERROR
+    message: >-
+      SQL built with fmt.Sprintf/concatenation. Use sqlc queries or
+      placeholders ($1, $2); identifiers need pgx.Identifier.Sanitize.
+    patterns:
+      - pattern-either:
+          - pattern: $DB.Exec($CTX, fmt.Sprintf(...), ...)
+          - pattern: $DB.Query($CTX, fmt.Sprintf(...), ...)
+          - pattern: $DB.QueryRow($CTX, fmt.Sprintf(...), ...)
+          - pattern: $DB.Exec($CTX, $A + $B, ...)
+          - pattern: $DB.Query($CTX, $A + $B, ...)
+          - pattern: $DB.QueryRow($CTX, $A + $B, ...)
+  - id: salesflow-raw-pool-outside-platform
+    languages: [go]
+    severity: WARNING
+    message: >-
+      Tenant data must go through database.InTenantTx (CLAUDE.md). Direct
+      pool queries bypass the tenant context; confirm this is platform code.
+    paths:
+      exclude: [backend/internal/platform/**, backend/tests/**, backend/cmd/**, "*_test.go"]
+    pattern-either:
+      - pattern: $S.Pool.Query(...)
+      - pattern: $S.Pool.Exec(...)
+  - id: salesflow-dangerously-set-inner-html
+    languages: [typescript]
+    severity: ERROR
+    message: dangerouslySetInnerHTML renders unescaped HTML; customer content must never reach it.
+    pattern: <$EL dangerouslySetInnerHTML={...} />
+  - id: salesflow-token-in-web-storage
+    languages: [typescript]
+    severity: ERROR
+    message: Credentials live in HttpOnly cookies set by the API, never in web storage (nextjs-frontend skill).
+    pattern-either:
+      - pattern: localStorage.setItem($K, ...)
+      - pattern: sessionStorage.setItem($K, ...)
+    metavariable-regex:
+      metavariable: $K
+      regex: (?i).*(token|session|auth|secret|password).*

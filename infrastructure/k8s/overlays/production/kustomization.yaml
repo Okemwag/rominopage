@@ -1,0 +1,30 @@
+# production: Google project salesflow-production in africa-south1 (DEC-05).
+# Values marked REPLACE come from `terraform output` and the real domain.
+# Images are written by .github/workflows/release.yml as digests; until the
+# first release the tag "unreleased" can't be admitted (Kyverno).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: salesflow
+resources:
+  - ../../base
+labels:
+  - pairs: {salesflow.io/environment: production}
+images:
+  - name: salesflow-backend
+    newName: africa-south1-docker.pkg.dev/salesflow-production/salesflow/backend
+    newTag: unreleased
+  - name: salesflow-web
+    newName: africa-south1-docker.pkg.dev/salesflow-production/salesflow/web
+    newTag: unreleased
+configMapGenerator:
+  - name: backend-config
+    behavior: merge
+    literals:
+      - WEB_ORIGINS=https://app.example.com # REPLACE with the real domain
+      - S3_BUCKET=salesflow-production-attachments
+  - name: cloudsql-proxy
+    behavior: merge
+    literals:
+      - CSQL_PROXY_INSTANCE_CONNECTION_NAME=salesflow-production:africa-south1:salesflow
+patches:
+  - path: environment.yaml

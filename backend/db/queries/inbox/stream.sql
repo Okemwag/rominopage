@@ -15,3 +15,6 @@ SELECT COALESCE(max(seq), 0)::bigint FROM stream_events WHERE organization_id = 
 
 -- name: PurgeStreamEvents :one
 SELECT purge_stream_events($1)::bigint;
+
+-- name: PurgeProviderData :one
+SELECT purge_provider_data()::bigint;

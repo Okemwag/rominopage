@@ -1,4 +1,5 @@
-.PHONY: infra up down migrate sqlc sqlc-check openapi openapi-check test-go test-db lint-go typecheck test-web dev-api dev-worker dev-scheduler dev-web
+.PHONY: infra up down migrate sqlc sqlc-check openapi openapi-check test-go test-db lint-go typecheck test-web dev-api dev-worker dev-scheduler dev-web \
+	sec images lint-docker k8s-validate tf-validate ansible-lint lint-actions platform sonar
 
 PG          ?= localhost:55432
 DB          ?= salesflow
@@ -73,3 +74,46 @@ dev-scheduler:
 
 dev-web:
 	cd web && pnpm dev
+
+# ---------------------------------------------------------------------------
+# DevSecOps gates (devsecops skill). Docker only: nothing to install.
+TRIVY ?= aquasec/trivy:0.77.0
+
+sec:  ## secrets in history (gitleaks) + dependencies, secrets and IaC (Trivy)
+	docker run --rm -v "$(CURDIR):/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0 git /repo --config /repo/.gitleaks.toml --redact --no-banner
+	docker run --rm -v "$(CURDIR):/repo:ro" -v trivy-cache:/root/.cache -w /repo $(TRIVY) fs --config trivy.yaml --ignorefile .trivyignore.yaml .
+
+lint-docker:
+	for f in backend/Dockerfile web/Dockerfile; do \
+	  docker run --rm -i -v "$(CURDIR)/.hadolint.yaml:/.config/hadolint.yaml:ro" hadolint/hadolint:v2.16.1 hadolint - < $$f || exit 1; \
+	done
+
+images: lint-docker  ## build both images and gate them with Trivy
+	docker build -t salesflow-backend:local backend
+	docker build -t salesflow-web:local web
+	for i in backend web; do \
+	  docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$(CURDIR):/repo:ro" -v trivy-cache:/root/.cache -w /repo $(TRIVY) image \
+	    --ignorefile .trivyignore.yaml --scanners vuln,secret --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 salesflow-$$i:local || exit 1; \
+	done
+
+k8s-validate:  ## kustomize + kubeconform + Kyverno + Trivy, and the Argo CD apps
+	./infrastructure/scripts/validate-k8s.sh
+	./infrastructure/scripts/validate-argocd.sh
+
+tf-validate:
+	./infrastructure/scripts/validate-terraform.sh
+
+ansible-lint:
+	./infrastructure/scripts/validate-ansible.sh
+
+lint-actions:
+	docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint:1.7.12
+
+platform: k8s-validate tf-validate ansible-lint lint-actions
+
+# SonarQube analysis (local server: infrastructure/sonarqube/compose.yaml).
+SONAR_HOST_URL ?= http://localhost:9000
+sonar:
+	cd backend && go test -coverprofile=coverage.out -json ./... > test-report.json
+	cd web && pnpm test:coverage
+	docker run --rm --network host -e SONAR_HOST_URL=$(SONAR_HOST_URL) -e SONAR_TOKEN -v "$(CURDIR):/usr/src" sonarsource/sonar-scanner-cli:11

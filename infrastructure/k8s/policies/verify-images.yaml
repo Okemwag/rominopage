@@ -1,0 +1,42 @@
+# Only images signed by the release workflow on main (cosign keyless,
+# GitHub OIDC) are admitted. See the supply-chain skill.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-images
+spec:
+  validationActions: [Deny]
+  autogen:
+    podControllers:
+      controllers: [deployments, replicasets, statefulsets, daemonsets, jobs, cronjobs]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: salesflow}
+  matchImageReferences:
+    - glob: "*-docker.pkg.dev/salesflow-*/salesflow/*"
+  # Signatures live in the private Artifact Registry; Kyverno authenticates
+  # as its own service account (Workload Identity, registry.tf).
+  credentials:
+    providers: [google]
+  validationConfigurations:
+    required: true
+    verifyDigest: true
+    mutateDigest: false
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - subject: "https://github.com/Okemwag/rominopage/.github/workflows/release.yml@refs/heads/main"
+              issuer: "https://token.actions.githubusercontent.com"
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.release])).all(e, e > 0)
+      message: "Images must be signed by the release workflow on main."

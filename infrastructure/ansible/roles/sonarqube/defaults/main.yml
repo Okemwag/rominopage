@@ -1,0 +1,7 @@
+---
+sonarqube_dir: /opt/sonarqube
+sonarqube_image: sonarqube:26.12.0.136340-community@sha256:94ee8e7807f7eabc591eb00000a71d6d4e13327e631a3af0cd9b8abe2d3d6be6
+sonarqube_postgres_image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+sonarqube_caddy_image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+sonarqube_domain: "{{ undef(hint='Set sonarqube_domain (DNS name pointing at the VM)') }}"
+sonarqube_db_password: "{{ vault_sonarqube_db_password }}"

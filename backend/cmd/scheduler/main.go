@@ -31,7 +31,7 @@ func main() {
 }
 
 func run(log *slog.Logger) error {
-	cfg, err := config.Load()
+	cfg, err := config.LoadScheduler()
 	if err != nil {
 		return err
 	}

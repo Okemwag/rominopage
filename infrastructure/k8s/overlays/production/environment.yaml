@@ -1,0 +1,77 @@
+# Workload Identity bindings, Secret Manager project and hostnames.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api
+  annotations: {iam.gke.io/gcp-service-account: salesflow-api@salesflow-production.iam.gserviceaccount.com}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: worker
+  annotations: {iam.gke.io/gcp-service-account: salesflow-worker@salesflow-production.iam.gserviceaccount.com}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: scheduler
+  annotations: {iam.gke.io/gcp-service-account: salesflow-scheduler@salesflow-production.iam.gserviceaccount.com}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: migrate
+  annotations: {iam.gke.io/gcp-service-account: salesflow-migrate@salesflow-production.iam.gserviceaccount.com}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: gcp-secret-manager
+spec:
+  provider:
+    gcpsm:
+      projectID: salesflow-production
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+spec:
+  hostnames: [app.example.com] # REPLACE with the real domain
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: api
+spec:
+  hostnames: [api.example.com] # REPLACE with the real domain
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api
+spec:
+  minReplicas: 3
+  maxReplicas: 20
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web
+spec:
+  minReplicas: 3
+  maxReplicas: 12

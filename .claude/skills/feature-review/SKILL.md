@@ -11,6 +11,7 @@ description: Review a finished feature or diff with the SalesFlow specialist rev
    - `backend/**/*.go`: `go-backend-reviewer`.
    - `backend/db/**`, `infrastructure/database/**`: `database-reviewer`.
    - `web/**`: `frontend-ux-reviewer`.
+   - Dockerfiles, `compose*.yaml`, `infrastructure/**` (except `database/`), `.github/**`: `devsecops-reviewer`.
 3. Launch the chosen agents in parallel (one message, several Agent calls). Give each the list of changed files, the spec sections, and the backlog ID. Ask for findings only, ranked by severity, each with file:line, the concrete failure scenario and a suggested fix.
 4. Consolidate: merge duplicates, drop findings the code clearly contradicts (verify by reading the cited lines), and classify each as **blocking** (correctness, security, tenant isolation, data loss, spec violation) or **non-blocking**.
 5. Fix the blocking findings, re-run the definition-of-done checks from `engineering-workflow`, and report what was found, what was fixed and what was deferred (add deferred items to `docs/BACKLOG.md`).

@@ -54,6 +54,17 @@ func (q *Queries) LatestStreamSeq(ctx context.Context, organizationID uuid.UUID)
 	return column_1, err
 }
 
+const purgeProviderData = `-- name: PurgeProviderData :one
+SELECT purge_provider_data()::bigint
+`
+
+func (q *Queries) PurgeProviderData(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, purgeProviderData)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const purgeStreamEvents = `-- name: PurgeStreamEvents :one
 SELECT purge_stream_events($1)::bigint
 `

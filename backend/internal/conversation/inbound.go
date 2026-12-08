@@ -45,20 +45,39 @@ type InboundMessage struct {
 
 // StatusUpdate is a delivery receipt for an outbound message.
 type StatusUpdate struct {
-	ProviderID  string    `json:"provider_id"`
-	Status      string    `json:"status"` // sent, delivered, read, failed
-	Timestamp   time.Time `json:"timestamp"`
-	ErrorCode   string    `json:"error_code,omitempty"`
-	ErrorDetail string    `json:"error_detail,omitempty"`
+	ProviderID string    `json:"provider_id"`
+	Status     string    `json:"status"` // sent, delivered, read, failed
+	Timestamp  time.Time `json:"timestamp"`
+	ErrorCode  string    `json:"error_code,omitempty"`
+	// ErrorClass is the provider's failure class (rate_limited,
+	// authorization_required, invalid_request...); empty means invalid_request.
+	ErrorClass  Class  `json:"error_class,omitempty"`
+	ErrorDetail string `json:"error_detail,omitempty"`
 }
 
 // InboundArgs carries one webhook change for one organization
 // (messages_inbound, kept apart from other queues per SPEC §8).
+//
+// It holds a reference, not the content: InboundSource reads the change back
+// from the stored webhook, so message text and phone numbers never sit in
+// the job table.
 type InboundArgs struct {
-	OrganizationID uuid.UUID        `json:"organization_id"`
-	PhoneNumberID  string           `json:"phone_number_id"`
-	Messages       []InboundMessage `json:"messages,omitempty"`
-	Statuses       []StatusUpdate   `json:"statuses,omitempty"`
+	OrganizationID uuid.UUID `json:"organization_id"`
+	InboxID        uuid.UUID `json:"inbox_id"`
+	Change         int       `json:"change"`
+}
+
+// InboundChange is one webhook change for one business number.
+type InboundChange struct {
+	PhoneNumberID string
+	Messages      []InboundMessage
+	Statuses      []StatusUpdate
+}
+
+// InboundSource loads the change an InboundArgs refers to (implemented by
+// the WhatsApp integration).
+type InboundSource interface {
+	Load(ctx context.Context, a InboundArgs) (InboundChange, error)
 }
 
 func (InboundArgs) Kind() string { return "conversation.inbound" }
@@ -74,9 +93,13 @@ type InboundWorker struct {
 
 func (w *InboundWorker) Work(ctx context.Context, job *river.Job[InboundArgs]) error {
 	a := job.Args
-	for _, m := range a.Messages {
+	ch, err := w.Svc.Inbound.Load(ctx, a)
+	if err != nil {
+		return err
+	}
+	for _, m := range ch.Messages {
 		err := database.InTenantTx(ctx, w.Svc.Pool, a.OrganizationID, func(tx pgx.Tx) error {
-			return w.Svc.ReceiveTx(ctx, tx, a.OrganizationID, a.PhoneNumberID, m)
+			return w.Svc.ReceiveTx(ctx, tx, a.OrganizationID, ch.PhoneNumberID, m)
 		})
 		var ae *apperr.Error
 		if errors.As(err, &ae) {
@@ -89,7 +112,7 @@ func (w *InboundWorker) Work(ctx context.Context, job *river.Job[InboundArgs]) e
 		}
 	}
 	early := 0
-	for _, st := range a.Statuses {
+	for _, st := range ch.Statuses {
 		err := database.InTenantTx(ctx, w.Svc.Pool, a.OrganizationID, func(tx pgx.Tx) error {
 			return w.Svc.ApplyStatusTx(ctx, tx, a.OrganizationID, st)
 		})
@@ -147,6 +170,15 @@ func (s *Service) ReceiveTx(ctx context.Context, tx pgx.Tx, orgID uuid.UUID, pho
 	isNew := errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !isNew {
 		return err
+	}
+	if !isNew {
+		// Lock before adding to it (erasure locks it the same way). If the
+		// contact was erased meanwhile, this number starts a new conversation.
+		locked, err := q.LockConversation(ctx, inboxdb.LockConversationParams{OrganizationID: orgID, ID: conv.ID})
+		if err != nil {
+			return err
+		}
+		isNew = erased(locked.ExternalAddress)
 	}
 	if isNew {
 		if conv, err = s.startConversation(ctx, tx, p, number, in); err != nil {
@@ -349,7 +381,11 @@ func (s *Service) ApplyStatusTx(ctx context.Context, tx pgx.Tx, orgID uuid.UUID,
 	}
 	params := inboxdb.SetMessageStatusParams{OrganizationID: orgID, ID: m.ID, Status: st.Status, At: pgtype.Timestamptz{Time: at, Valid: true}}
 	if st.Status == "failed" {
-		params.ErrorCode = pgtype.Text{String: "invalid_request" + optional(":", st.ErrorCode), Valid: true}
+		class := st.ErrorClass
+		if class == "" {
+			class = InvalidRequest
+		}
+		params.ErrorCode = pgtype.Text{String: string(class) + optional(":", st.ErrorCode), Valid: true}
 		params.ErrorDetail = pgtype.Text{String: validation.Clip(failureText(st), 500), Valid: true}
 	}
 	if m, err = q.SetMessageStatus(ctx, params); err != nil {
@@ -472,17 +508,28 @@ func (w *MediaWorker) Work(ctx context.Context, job *river.Job[MediaArgs]) error
 func (s *Service) setMedia(ctx context.Context, a MediaArgs, ref mediaRef, status string) error {
 	return database.InTenantTx(ctx, s.Pool, a.OrganizationID, func(tx pgx.Tx) error {
 		q := inboxdb.New(tx)
-		if err := q.SetMessageMedia(ctx, inboxdb.SetMessageMediaParams{OrganizationID: a.OrganizationID, ID: a.MessageID, Media: mustJSON(ref),
-			MediaStatus: pgtype.Text{String: status, Valid: true}}); err != nil {
-			return err
-		}
 		m, err := q.GetMessage(ctx, inboxdb.GetMessageParams{OrganizationID: a.OrganizationID, ID: a.MessageID})
 		if err != nil {
 			return err
 		}
+		// Same lock order as erasure: conversation first.
 		c, err := q.LockConversation(ctx, inboxdb.LockConversationParams{OrganizationID: a.OrganizationID, ID: m.ConversationID})
 		if err != nil {
 			return err
+		}
+		n, err := q.SetMessageMedia(ctx, inboxdb.SetMessageMediaParams{OrganizationID: a.OrganizationID, ID: a.MessageID, Media: mustJSON(ref),
+			MediaStatus: pgtype.Text{String: status, Valid: true}})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			// Erased while downloading: the copy just stored must go too.
+			if ref.Key != "" {
+				if err := s.Store.Delete(ctx, ref.Key); err != nil {
+					return err
+				}
+			}
+			return nil
 		}
 		return realtime.Emit(ctx, tx, realtime.Event{OrganizationID: a.OrganizationID, Type: "message.updated", ResourceType: "message", ResourceID: m.ID,
 			AssignedMember: c.AssignedMembershipID, AssignedTeam: c.AssignedTeamID, Data: map[string]any{"conversation_id": c.ID}})

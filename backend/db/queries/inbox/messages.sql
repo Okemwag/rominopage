@@ -25,8 +25,8 @@ RETURNING *;
 
 -- name: InsertOutboundMessage :one
 INSERT INTO messages (id, organization_id, conversation_id, direction, message_type, body, status, sent_by_membership_id,
-    client_message_id, template_name, template_language, media, media_status, reply_to_message_id)
-VALUES ($1, $2, $3, 'outbound', $4, $5, 'queued', $6, $7, $8, $9, $10, $11, $12)
+    client_message_id, template_name, template_language, media, media_status, reply_to_message_id, template_params)
+VALUES ($1, $2, $3, 'outbound', $4, $5, 'queued', $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (organization_id, conversation_id, client_message_id) WHERE client_message_id IS NOT NULL DO NOTHING
 RETURNING *;
 
@@ -48,5 +48,23 @@ UPDATE messages SET status = @status,
 WHERE organization_id = @organization_id AND id = @id
 RETURNING *;
 
--- name: SetMessageMedia :exec
-UPDATE messages SET media = $3, media_status = $4, updated_at = now() WHERE organization_id = $1 AND id = $2;
+-- name: SetMessageMedia :execrows
+-- Erased messages (media_status cleared) never get an attachment back.
+UPDATE messages SET media = $3, media_status = $4, updated_at = now()
+WHERE organization_id = $1 AND id = $2 AND media_status IS NOT NULL;
+
+-- name: ConversationMediaKeys :many
+-- Stored attachments of these conversations, deleted on erasure.
+SELECT (media->>'key')::text AS key
+FROM messages
+WHERE organization_id = @organization_id AND conversation_id = ANY(@ids::uuid[]) AND media ? 'key';
+
+-- name: EraseConversationMessages :exec
+-- Unsent messages fail instead of going out to an erased number.
+UPDATE messages SET body = CASE WHEN body = '' THEN '' ELSE '[erased]' END, media = NULL, media_status = NULL,
+    template_params = NULL, error_detail = NULL,
+    status = CASE WHEN status IN ('queued', 'sending') THEN 'failed' ELSE status END,
+    error_code = CASE WHEN status IN ('queued', 'sending') THEN 'invalid_request:erased' ELSE error_code END,
+    failed_at = CASE WHEN status IN ('queued', 'sending') THEN now() ELSE failed_at END,
+    updated_at = now()
+WHERE organization_id = @organization_id AND conversation_id = ANY(@ids::uuid[]);

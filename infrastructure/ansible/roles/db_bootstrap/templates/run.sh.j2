@@ -1,0 +1,17 @@
+#!/bin/sh
+# Runs inside the bootstrap Job. Idempotent: roles.sql and database.sql
+# create only what's missing.
+set -eu
+export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres PGSSLMODE=disable
+psql -v ON_ERROR_STOP=1 -d postgres \
+  -v migrator_password="$MIGRATOR_PASSWORD" -v app_password="$APP_PASSWORD" -v dispatcher_password="$DISPATCHER_PASSWORD" \
+  -f /sql/roles.sql
+# Cloud SQL has no superuser: the admin must be a member of the schema
+# owner's role to hand it the public schema and set default privileges.
+psql -v ON_ERROR_STOP=1 -d postgres -c "GRANT salesflow_migrator TO postgres"
+psql -v ON_ERROR_STOP=1 -d salesflow -f /sql/database.sql
+# The admin needed the membership only for setup; don't leave it able to
+# act as the schema owner (DDL, disabling RLS).
+psql -v ON_ERROR_STOP=1 -d postgres -c "REVOKE salesflow_migrator FROM postgres"
+psql -d postgres -Atc "SELECT rolname || ' bypassrls=' || rolbypassrls FROM pg_roles WHERE rolname LIKE 'salesflow_%' ORDER BY 1"
+echo "bootstrap complete"

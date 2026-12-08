@@ -8,11 +8,21 @@
 --                        only the outbox and River job insertion.
 \set ON_ERROR_STOP on
 
-SELECT format('CREATE ROLE salesflow_migrator LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', :'migrator_password')
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'salesflow_migrator') \gexec
+-- Roles are created without a password and the password is set in a
+-- separate statement: if CREATE ROLE fails (Cloud SQL may refuse BYPASSRLS),
+-- the statement Postgres logs with the error carries no secret.
+CREATE OR REPLACE FUNCTION pg_temp.ensure_role(name text, attrs text) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name) THEN
+    EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE %s', name, attrs);
+  END IF;
+END $$;
 
-SELECT format('CREATE ROLE salesflow_app LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', :'app_password')
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'salesflow_app') \gexec
+SELECT pg_temp.ensure_role('salesflow_migrator', 'NOBYPASSRLS');
+SELECT pg_temp.ensure_role('salesflow_app', 'NOBYPASSRLS');
+SELECT pg_temp.ensure_role('salesflow_dispatcher', 'BYPASSRLS');
 
-SELECT format('CREATE ROLE salesflow_dispatcher LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS', :'dispatcher_password')
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'salesflow_dispatcher') \gexec
+SELECT format('ALTER ROLE salesflow_migrator PASSWORD %L', :'migrator_password') \gexec
+SELECT format('ALTER ROLE salesflow_app PASSWORD %L', :'app_password') \gexec
+SELECT format('ALTER ROLE salesflow_dispatcher PASSWORD %L', :'dispatcher_password') \gexec

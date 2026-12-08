@@ -85,7 +85,16 @@ type Match struct {
 type Service struct {
 	pool *pgxpool.Pool
 	jobs jobs.Inserter
+	// eraseHooks scrub a contact's data held by other modules (inbox
+	// messages), inside the erasure transaction.
+	eraseHooks []EraseHook
 }
+
+// EraseHook removes a contact's personal data from another module.
+type EraseHook func(ctx context.Context, tx pgx.Tx, orgID, contactID uuid.UUID) error
+
+// OnErase registers a hook; call during wiring, before serving requests.
+func (s *Service) OnErase(h EraseHook) { s.eraseHooks = append(s.eraseHooks, h) }
 
 func NewService(pool *pgxpool.Pool, inserter jobs.Inserter) *Service {
 	return &Service{pool: pool, jobs: inserter}
@@ -521,6 +530,7 @@ func viaLeadOrDeal(ctx context.Context, tx pgx.Tx, p authorization.Principal, co
 		}
 		var found bool
 		// The table name comes from the fixed list above, never from input.
+		// nosemgrep: salesflow-sql-string-building
 		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+c.table+` WHERE organization_id = $1 AND contact_id = $2 AND deleted_at IS NULL
 			AND ($3 OR owner_membership_id = ANY($4::uuid[]) OR owner_team_id = ANY($5::uuid[])))`,
 			p.OrganizationID, contactID, vis.All, vis.MembershipIDs, vis.TeamIDs).Scan(&found)

@@ -1,0 +1,52 @@
+---
+- name: Kernel settings Elasticsearch (inside SonarQube) requires
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/70-sonarqube.conf
+    reload: true
+  loop:
+    - {key: vm.max_map_count, value: "524288"}
+    - {key: fs.file-max, value: "131072"}
+
+- name: Create the SonarQube directory
+  ansible.builtin.file:
+    path: "{{ sonarqube_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Write the database password file
+  ansible.builtin.copy:
+    dest: "{{ sonarqube_dir }}/db_password"
+    content: "{{ sonarqube_db_password }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart sonarqube
+
+- name: Write the compose file
+  ansible.builtin.template:
+    src: compose.yaml.j2
+    dest: "{{ sonarqube_dir }}/compose.yaml"
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Restart sonarqube
+
+- name: Write the Caddyfile
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ sonarqube_dir }}/Caddyfile"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart sonarqube
+
+- name: Start SonarQube
+  community.docker.docker_compose_v2:
+    project_src: "{{ sonarqube_dir }}"
+    state: present
+    pull: missing

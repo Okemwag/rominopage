@@ -1,4 +1,10 @@
+.git
 .bin
 .env*
 coverage*
 *.test
+*.out
+tmp
+.air.toml
+Dockerfile
+.dockerignore

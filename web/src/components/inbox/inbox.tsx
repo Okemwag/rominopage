@@ -1,5 +1,6 @@
 "use client";
 
+import { OFFLINE_REFETCH_MS, useLiveConnected } from "@/components/workspace/live-updates";
 import { inboxKeys, type Conversation } from "@/components/inbox/data";
 import { Thread } from "@/components/inbox/thread";
 import { SearchInput } from "@/components/crm/pickers";
@@ -98,7 +99,10 @@ function ConversationList({ activeId }: { activeId?: string }) {
     const params = useSearchParams();
     const { view, q } = filters.values;
     const query = { ...viewQuery(view), q: q || undefined };
+    // Live updates keep the list fresh; poll only while they're down.
+    const live = useLiveConnected();
     const list = useInfiniteQuery({
+        refetchInterval: live ? false : OFFLINE_REFETCH_MS,
         queryKey: inboxKeys.list(orgId, query),
         queryFn: ({ pageParam }) => unwrapList(api.GET("/v1/organizations/{organization_id}/conversations", { params: { path, query: { ...query, cursor: pageParam, limit: 50 } } })),
         initialPageParam: undefined as string | undefined,

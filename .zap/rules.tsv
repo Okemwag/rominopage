@@ -1,0 +1,10 @@
+# ZAP baseline rules: <id>\t<IGNORE|WARN|FAIL>\t<reason>. Default is WARN.
+10020	FAIL	Anti-clickjacking header missing
+10021	FAIL	X-Content-Type-Options missing
+10035	FAIL	Strict-Transport-Security missing
+10038	WARN	CSP not set (Next.js inline scripts; tighten with nonces)
+10054	FAIL	Cookie without SameSite
+10010	FAIL	Cookie without HttpOnly
+10011	FAIL	Cookie without Secure
+10098	WARN	Cross-domain misconfiguration
+10202	WARN	Absence of anti-CSRF tokens (API uses SameSite cookies and origin checks)

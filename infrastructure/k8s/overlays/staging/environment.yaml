@@ -1,0 +1,61 @@
+# Workload Identity bindings, Secret Manager project and hostnames.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api
+  annotations: {iam.gke.io/gcp-service-account: salesflow-api@salesflow-staging.iam.gserviceaccount.com}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: worker
+  annotations: {iam.gke.io/gcp-service-account: salesflow-worker@salesflow-staging.iam.gserviceaccount.com}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: scheduler
+  annotations: {iam.gke.io/gcp-service-account: salesflow-scheduler@salesflow-staging.iam.gserviceaccount.com}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: migrate
+  annotations: {iam.gke.io/gcp-service-account: salesflow-migrate@salesflow-staging.iam.gserviceaccount.com}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: gcp-secret-manager
+spec:
+  provider:
+    gcpsm:
+      projectID: salesflow-staging
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+spec:
+  hostnames: [app.staging.example.com] # REPLACE with the real domain
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: api
+spec:
+  hostnames: [api.staging.example.com] # REPLACE with the real domain
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 2
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 2

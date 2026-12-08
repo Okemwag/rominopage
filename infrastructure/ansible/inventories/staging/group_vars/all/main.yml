@@ -1,0 +1,12 @@
+---
+salesflow_env: staging
+gcp_project: salesflow-staging
+gcp_region: africa-south1
+gke_cluster: salesflow
+
+# SSH only through Identity-Aware Proxy, as the OS Login user.
+ansible_ssh_common_args: >-
+  -o ProxyCommand="gcloud compute start-iap-tunnel %h 22 --listen-on-stdin
+  --project={{ gcp_project }} --zone={{ gcp_zone | default(gcp_region ~ '-a') }} --verbosity=warning"
+
+sonarqube_domain: sonarqube.example.com # REPLACE

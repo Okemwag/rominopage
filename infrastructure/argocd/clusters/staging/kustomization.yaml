@@ -1,0 +1,14 @@
+# Everything Argo CD manages in the staging cluster (project salesflow-staging). The root
+# Application (bootstrap/root-staging.yaml, applied once by Ansible) points here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../projects
+  - ../../platform
+  - salesflow.yaml
+patches:
+  - target: {kind: Application, name: external-secrets}
+    patch: |-
+      - op: replace
+        path: /spec/source/helm/valuesObject/serviceAccount/annotations/iam.gke.io~1gcp-service-account
+        value: external-secrets@salesflow-staging.iam.gserviceaccount.com

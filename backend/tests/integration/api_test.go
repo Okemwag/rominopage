@@ -89,6 +89,7 @@ func TestAPI(t *testing.T) {
 		// Unknown and malformed organization IDs look the same as foreign ones.
 		expectStatus(t, bob.do("GET", "/v1/organizations/"+ids.New().String(), nil), http.StatusNotFound)
 		expectStatus(t, bob.do("GET", "/v1/organizations/not-a-uuid", nil), http.StatusNotFound)
+		expectStatus(t, bob.do("GET", "/v1/organizations/00000000-0000-0000-0000-000000000000/contacts", nil), http.StatusNotFound)
 		r = bob.do("GET", "/v1/me/organizations", nil)
 		if len(r.list()) != 0 {
 			t.Fatalf("bob sees organizations: %s", r.Raw)

@@ -1,0 +1,105 @@
+# Global external Application Load Balancer through the GKE Gateway
+# controller. Certificates come from Certificate Manager (map created by
+# Terraform); Cloud Armor is attached per backend with GCPBackendPolicy.
+# Overlays set the hostnames.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: salesflow
+  annotations:
+    networking.gke.io/certmap: salesflow
+spec:
+  gatewayClassName: gke-l7-global-external-managed
+  listeners:
+    - {name: https, protocol: HTTPS, port: 443}
+    - {name: http, protocol: HTTP, port: 80}
+  addresses:
+    - {type: NamedAddress, value: salesflow-ip}
+---
+# Plain HTTP only redirects.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: https-redirect
+spec:
+  parentRefs:
+    - {name: salesflow, sectionName: http}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: {scheme: https, statusCode: 301}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+spec:
+  parentRefs:
+    - {name: salesflow, sectionName: https}
+  hostnames: [app.example.invalid]
+  rules:
+    - backendRefs:
+        - {name: web, port: 3000}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: api
+spec:
+  parentRefs:
+    - {name: salesflow, sectionName: https}
+  hostnames: [api.example.invalid]
+  rules:
+    # The API and its readiness (for uptime checks); nothing else.
+    - matches:
+        - path: {type: PathPrefix, value: /v1/}
+        - path: {type: Exact, value: /readyz}
+      backendRefs:
+        - {name: api, port: 8080}
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: api
+spec:
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck: {port: 8080, requestPath: /readyz}
+  targetRef: {group: "", kind: Service, name: api}
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: web
+spec:
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck: {port: 3000, requestPath: /}
+  targetRef: {group: "", kind: Service, name: web}
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: api
+spec:
+  default:
+    securityPolicy: salesflow-edge
+    timeoutSec: 60
+    logging: {enabled: true, sampleRate: 1000000}
+    connectionDraining: {drainingTimeoutSec: 30}
+  targetRef: {group: "", kind: Service, name: api}
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: web
+spec:
+  default:
+    securityPolicy: salesflow-edge
+    # Live updates (server-sent events) hold the request open.
+    timeoutSec: 3600
+    logging: {enabled: true, sampleRate: 100000}
+    connectionDraining: {drainingTimeoutSec: 30}
+  targetRef: {group: "", kind: Service, name: web}

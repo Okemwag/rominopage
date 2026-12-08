@@ -1,0 +1,67 @@
+---
+- name: Fetch cluster credentials (kubeconfig entry for this cluster)
+  ansible.builtin.command: >-
+    gcloud container clusters get-credentials {{ gke_cluster }}
+    --region {{ gcp_region }} --project {{ gcp_project }}
+  changed_when: false
+
+- name: Install Argo CD (pinned chart, not exposed publicly)
+  kubernetes.core.helm:
+    name: argocd
+    chart_ref: argo-cd
+    chart_repo_url: https://argoproj.github.io/argo-helm
+    chart_version: "{{ argocd_bootstrap_chart_version }}"
+    release_namespace: argocd
+    create_namespace: true
+    wait: true
+    values:
+      global:
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile: {type: RuntimeDefault}
+      configs:
+        params:
+          server.insecure: false
+        cm:
+          url: "{{ argocd_bootstrap_url }}"
+          admin.enabled: "{{ argocd_bootstrap_admin_enabled | string | lower }}"
+          exec.enabled: "false"
+          dex.config: "{{ lookup('ansible.builtin.template', 'dex.yaml.j2') if argocd_bootstrap_google_client_id else '' }}"
+        # The Dex client secret lives in argocd-secret, referenced from
+        # dex.config as $dex.google.clientSecret.
+        secret:
+          extra: "{{ {'dex.google.clientSecret': argocd_bootstrap_google_client_secret} if argocd_bootstrap_google_client_id else {} }}"
+        rbac:
+          policy.default: role:readonly
+          scopes: "[groups, email]"
+          policy.csv: |
+            g, salesflow-platform-admins, role:admin
+            g, salesflow-deployers, proj:salesflow:deployers
+      server:
+        service: {type: ClusterIP}
+      dex:
+        enabled: "{{ argocd_bootstrap_google_client_id != '' }}"
+      notifications: {enabled: true}
+  no_log: true
+
+- name: Give Argo CD read-only access to the repository (deploy key)
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: repo-salesflow
+        namespace: argocd
+        labels: {argocd.argoproj.io/secret-type: repository}
+      type: Opaque
+      stringData:
+        type: git
+        url: "{{ argocd_bootstrap_repo_url }}"
+        sshPrivateKey: "{{ argocd_bootstrap_repo_ssh_key }}"
+  no_log: true
+
+- name: Create the root application (app of apps)
+  kubernetes.core.k8s:
+    state: present
+    src: "{{ argocd_bootstrap_root_app }}"

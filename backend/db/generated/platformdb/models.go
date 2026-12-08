@@ -530,6 +530,7 @@ type Message struct {
 	FailedAt           pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
+	TemplateParams     []byte
 }
 
 type MessageTemplate struct {

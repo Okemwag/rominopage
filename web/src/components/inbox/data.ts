@@ -1,5 +1,7 @@
 "use client";
 
+import { z } from "zod";
+import { OFFLINE_REFETCH_MS, useLiveConnected } from "@/components/workspace/live-updates";
 import { useOrg } from "@/components/workspace/org-context";
 import { api, unwrap, type Schemas } from "@/lib/api/client";
 import { toApiError } from "@/lib/api/errors";
@@ -24,12 +26,13 @@ export const inboxKeys = {
 
 export function useInboxCounts() {
     const { orgId, path, can } = useOrg();
+    const live = useLiveConnected();
     return useQuery({
         queryKey: inboxKeys.counts(orgId),
         queryFn: () => unwrap(api.GET("/v1/organizations/{organization_id}/conversations/counts", { params: { path } })),
         enabled: can("conversation.read"),
         // The stream keeps this fresh; polling is the fallback if it drops.
-        refetchInterval: 120_000,
+        refetchInterval: live ? 120_000 : OFFLINE_REFETCH_MS,
     });
 }
 
@@ -47,8 +50,12 @@ export function formatLeft(ms: number): string {
     return `${hours} h ${minutes % 60} min`;
 }
 
-/** Sends an attachment (multipart), which openapi-fetch's JSON typing doesn't cover. */
-export async function sendAttachment(orgId: string, conversationId: string, file: File, caption: string, clientMessageId: string): Promise<Message> {
+/**
+ * Sends an attachment (multipart), which openapi-fetch's JSON typing doesn't
+ * cover. Returns null when the API accepted it but the reply isn't the
+ * expected shape: the message went out, and the thread refetch shows it.
+ */
+export async function sendAttachment(orgId: string, conversationId: string, file: File, caption: string, clientMessageId: string): Promise<Message | null> {
     const form = new FormData();
     form.set("file", file);
     if (caption) form.set("text", caption);
@@ -56,8 +63,31 @@ export async function sendAttachment(orgId: string, conversationId: string, file
     const res = await fetch(`/api/v1/organizations/${orgId}/conversations/${conversationId}/messages`, { method: "POST", body: form, credentials: "same-origin" });
     const json = await res.json().catch(() => null);
     if (!res.ok) throw toApiError(res.status, json);
-    return (json as { data: Message }).data;
+    const parsed = sentMessage.safeParse(json);
+    return parsed.success ? (parsed.data.data as Message) : null;
 }
+
+const nullableString = z.string().nullable();
+/** The API's Message (backend/internal/conversation/conversation.go). */
+export const messageSchema = z.object({
+    id: z.string(),
+    conversation_id: z.string(),
+    direction: z.enum(["inbound", "outbound"]),
+    message_type: z.string(),
+    body: z.string(),
+    status: z.string(),
+    sender_name: nullableString,
+    template_name: nullableString,
+    media: z.object({ mime_type: z.string(), filename: z.string().optional(), size: z.number().optional(), status: z.string() }).nullable(),
+    error_code: nullableString,
+    error_detail: nullableString,
+    created_at: z.string(),
+    sent_at: nullableString,
+    delivered_at: nullableString,
+    read_at: nullableString,
+});
+
+const sentMessage = z.object({ data: messageSchema });
 
 export function mediaUrl(orgId: string, conversationId: string, messageId: string): string {
     return `/api/v1/organizations/${orgId}/conversations/${conversationId}/messages/${messageId}/media`;

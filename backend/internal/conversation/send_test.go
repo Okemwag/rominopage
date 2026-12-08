@@ -52,3 +52,26 @@ func TestPreview(t *testing.T) {
 		t.Fatalf("%q", p)
 	}
 }
+
+func TestEscapeLike(t *testing.T) {
+	for in, want := range map[string]string{"50%": `50\%`, "a_b": `a\_b`, `c\d`: `c\\d`, "Achieng": "Achieng"} {
+		if got := escapeLike(in); got != want {
+			t.Errorf("escapeLike(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestNumberQuery(t *testing.T) {
+	for in, want := range map[string]string{
+		"+254 711-222 333": "254711222333",
+		"(0711) 222333":    "711222333",
+		"0711.222.333":     "711222333",
+		"Achieng":          "Achieng",
+		"0":                "0",
+		"+":                "+",
+	} {
+		if got := numberQuery(in); got != want {
+			t.Errorf("numberQuery(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -1,11 +1,27 @@
 name: CI
+# Every push and pull request: application checks plus the security and
+# platform gates (devsecops skill). Third-party actions are pinned to commit
+# SHAs; Dependabot keeps them current.
 on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.77.0
+  # HIGH findings with a fix fail main; on branches they only warn.
+  TRIVY_HIGH_EXIT: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
+
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: pgvector/pgvector:0.8.0-pg16
@@ -26,8 +42,10 @@ jobs:
     env:
       PG: localhost:5432/salesflow_test?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
@@ -44,12 +62,27 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - name: Vet
         run: go vet ./...
-      - name: Unit and integration tests
+      - name: Unit and integration tests (with coverage for SonarQube)
         env:
           TEST_MIGRATOR_DATABASE_URL: postgres://salesflow_migrator:migrator_ci_only@${{ env.PG }}
           TEST_APP_DATABASE_URL: postgres://salesflow_app:app_ci_only@${{ env.PG }}
           TEST_DISPATCHER_DATABASE_URL: postgres://salesflow_dispatcher:dispatcher_ci_only@${{ env.PG }}
-        run: go test -race -count=1 ./...
+        run: |
+          status=0
+          go test -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out -json ./... > test-report.json || status=$?
+          # Print the output of failing tests (the JSON stream is for SonarQube).
+          python3 - <<'PY'
+          import json, collections
+          out, failed = collections.defaultdict(list), []
+          for line in open("test-report.json"):
+              try: e = json.loads(line)
+              except ValueError: continue
+              key = (e.get("Package"), e.get("Test"))
+              if e.get("Action") == "output": out[key].append(e.get("Output", ""))
+              if e.get("Action") == "fail": failed.append(key)
+          for key in failed: print("".join(out[key]), end="")
+          PY
+          exit "$status"
       - name: Vulnerability scan
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: Check generated queries
@@ -60,21 +93,29 @@ jobs:
           test -z "$(git status --porcelain -- db/generated)"
       - name: Build binaries
         run: go build ./...
-      - name: Build container
-        run: docker build -t salesflow-backend:ci .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-coverage
+          path: |
+            backend/coverage.out
+            backend/test-report.json
+          retention-days: 7
 
   web:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.8.1
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: pnpm
@@ -82,32 +123,39 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm test
+      - run: pnpm test:coverage
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
         env:
           CI: "true"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-report
           path: web/playwright-report
-      - name: Build container
-        run: docker build -t salesflow-web:ci .
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-coverage
+          path: web/coverage/lcov.info
+          retention-days: 7
 
   contracts:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.8.1
           run_install: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: pnpm
@@ -117,3 +165,139 @@ jobs:
       - name: Contract and web API types match the handlers and lint clean
         run: make openapi-check
       - run: docker compose config --quiet
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # SARIF to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans history
+          persist-credentials: false
+      - name: Secrets in git history (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0 \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+      - name: Ansible vault files are encrypted
+        run: |
+          for f in $(git ls-files 'infrastructure/ansible/**/vault.yml'); do
+            [ "$(head -c 14 "$f")" = "\$ANSIBLE_VAULT" ] || { echo "::error file=$f::vault.yml is not encrypted"; exit 1; }
+          done
+      - name: Dependencies, secrets and IaC (Trivy, SARIF)
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo "$TRIVY_IMAGE" fs --config trivy.yaml --ignorefile .trivyignore.yaml \
+            --exit-code 0 --format sarif --output trivy-fs.sarif .
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: always() && hashFiles('trivy-fs.sarif') != ''
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+      - name: Gate — CRITICAL (always) and HIGH (main) with a fix
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE" fs --config trivy.yaml --ignorefile .trivyignore.yaml \
+            --severity CRITICAL --exit-code 1 --quiet .
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE" fs --config trivy.yaml --ignorefile .trivyignore.yaml \
+            --severity HIGH --exit-code "$TRIVY_HIGH_EXIT" --quiet .
+      - name: SAST (Semgrep)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.187.0 semgrep scan --metrics=off \
+            --config .semgrep.yml --config p/golang --config p/typescript --config p/react --config p/nextjs \
+            --config p/secrets --config p/owasp-top-ten \
+            --sarif --output semgrep.sarif backend web/src
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.187.0 semgrep scan --metrics=off --quiet \
+            --config .semgrep.yml --config p/golang --config p/typescript --config p/react --config p/nextjs \
+            --config p/secrets --config p/owasp-top-ten --severity ERROR --error backend web/src
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: always() && hashFiles('semgrep.sarif') != ''
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+      - name: Dockerfiles (hadolint)
+        run: |
+          for f in backend/Dockerfile web/Dockerfile; do
+            docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" hadolint/hadolint:v2.16.1 hadolint - < "$f"
+          done
+      - name: Workflows (actionlint)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Kubernetes manifests (kustomize, kubeconform, Kyverno, Trivy)
+        run: ./infrastructure/scripts/validate-k8s.sh
+      - name: Argo CD applications
+        run: ./infrastructure/scripts/validate-argocd.sh
+      - name: Terraform (fmt, validate, Trivy)
+        run: ./infrastructure/scripts/validate-terraform.sh
+      - name: Ansible (ansible-lint, production profile)
+        run: ./infrastructure/scripts/validate-ansible.sh
+
+  sonarqube:
+    needs: [backend, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Runs once SONAR_HOST_URL (variable) and SONAR_TOKEN (secret) are set.
+    if: vars.SONAR_HOST_URL != '' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # blame data for new-code detection
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-coverage
+          path: backend
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-coverage
+          path: web/coverage
+      - name: Analyse and wait for the quality gate
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [backend, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.image }}
+          load: true
+          tags: salesflow-${{ matrix.image }}:ci
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: Scan the image (Trivy)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo" -w /repo "$TRIVY_IMAGE" image \
+            --ignorefile .trivyignore.yaml --scanners vuln,secret --ignore-unfixed \
+            --exit-code 0 --format sarif --output trivy-image.sarif salesflow-${{ matrix.image }}:ci
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE" image \
+            --ignorefile .trivyignore.yaml --scanners vuln,secret --ignore-unfixed --severity CRITICAL --exit-code 1 --quiet salesflow-${{ matrix.image }}:ci
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE" image \
+            --ignorefile .trivyignore.yaml --scanners vuln,secret --ignore-unfixed --severity HIGH --exit-code "$TRIVY_HIGH_EXIT" --quiet salesflow-${{ matrix.image }}:ci
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: always() && hashFiles('trivy-image.sarif') != ''
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ matrix.image }}

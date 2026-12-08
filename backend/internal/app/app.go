@@ -110,9 +110,13 @@ func New(pool *pgxpool.Pool, inserter jobs.Inserter, log *slog.Logger, cfg Confi
 	}
 	wa := &whatsapp.Service{Pool: pool, Client: whatsapp.NewClient(cfg.MetaAppID, cfg.MetaAppSecret), Integrations: integrations,
 		ConfigID: cfg.MetaWhatsAppConfigID}
+	conversations := &conversation.Service{Pool: pool, Leads: leads, Contacts: contacts, Jobs: inserter, Store: store, Channel: wa,
+		Inbound: whatsapp.InboundSource{Pool: pool}}
+	// Erasing a contact also scrubs their WhatsApp messages.
+	contacts.OnErase(conversations.EraseContactTx)
 	return &Services{
 		WhatsApp:      wa,
-		Conversations: &conversation.Service{Pool: pool, Leads: leads, Contacts: contacts, Jobs: inserter, Store: store, Channel: wa},
+		Conversations: conversations,
 		Hub:           &realtime.Hub{Pool: pool, Log: log},
 		Jobs:          inserter,
 		Assignment:    &assignment.Service{Pool: pool},
@@ -171,7 +175,7 @@ func (s *Services) RouterOptions(base httpapi.Options) httpapi.Options {
 		webform.NewHandler(s.WebForms, writeErr, base.TrustProxyHeaders),
 		&whatsapp.Handler{Svc: s.WhatsApp, WriteErr: writeErr},
 		&conversation.Handler{Svc: s.Conversations, WriteErr: writeErr},
-		&realtime.Handler{Pool: s.Pool, Hub: s.Hub, Authz: s.Authz, Log: s.Log},
+		&realtime.Handler{Pool: s.Pool, Hub: s.Hub, Authz: s.Authz, Sessions: s.Identity, Log: s.Log},
 	}
 	return base
 }
@@ -216,6 +220,13 @@ func (s *Services) RegisterWorkers(workers *river.Workers, mailer mail.Sender, c
 		func() error { return river.AddWorkerSafely(workers, &conversation.SendWorker{Svc: s.Conversations}) },
 		func() error { return river.AddWorkerSafely(workers, &conversation.MediaWorker{Svc: s.Conversations}) },
 		func() error { return river.AddWorkerSafely(workers, &conversation.WakeWorker{Svc: s.Conversations}) },
+		func() error {
+			return river.AddWorkerSafely(workers, &conversation.DeleteMediaWorker{Svc: s.Conversations})
+		},
+		func() error {
+			return river.AddWorkerSafely(workers, &whatsapp.SyncAllWorker{Svc: s.WhatsApp, Jobs: s.Jobs})
+		},
+		func() error { return river.AddWorkerSafely(workers, &whatsapp.SyncWorker{Svc: s.WhatsApp}) },
 		func() error { return river.AddWorkerSafely(workers, &realtime.PurgeWorker{Pool: s.Pool}) },
 		func() error {
 			return river.AddWorkerSafely(workers, &dataio.ExportWorker{Pool: s.Pool, Authz: s.Authz, Contacts: s.Contacts, Leads: s.Leads, Deals: s.Deals})
@@ -244,7 +255,12 @@ func PeriodicJobs() []*river.PeriodicJob {
 		river.NewPeriodicJob(river.PeriodicInterval(15*time.Minute), func() (river.JobArgs, *river.InsertOpts) {
 			return meta.ReconcileAllArgs{}, nil
 		}, nil),
-		// Stream events are only needed for reconnect replay (ADR 0008 §9).
+		// Template approvals and rejections, in case a status webhook was missed.
+		river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) {
+			return whatsapp.SyncAllArgs{}, nil
+		}, nil),
+		// Retention: stream events (reconnect replay only, ADR 0008 §9) and
+		// provider data past its use (migration 00014).
 		river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) {
 			return realtime.PurgeArgs{}, nil
 		}, nil),

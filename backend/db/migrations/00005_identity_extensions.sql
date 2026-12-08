@@ -179,5 +179,7 @@ DROP FUNCTION auth_token_by_hash(bytea);
 DROP TABLE mfa_recovery_codes;
 DROP TABLE auth_tokens;
 ALTER TABLE memberships DROP CONSTRAINT memberships_status_check;
-ALTER TABLE memberships ADD CONSTRAINT memberships_status_check CHECK (status IN ('invited', 'active', 'suspended'));
+-- Removed members can't satisfy the old check, so it isn't validated
+-- against existing rows (updating such a row afterwards fails).
+ALTER TABLE memberships ADD CONSTRAINT memberships_status_check CHECK (status IN ('invited', 'active', 'suspended')) NOT VALID;
 ALTER TABLE users DROP COLUMN mfa_enabled_at;

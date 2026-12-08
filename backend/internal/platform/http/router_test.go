@@ -163,3 +163,19 @@ func TestPanicRecovery(t *testing.T) {
 func recoverMW(next http.Handler) http.Handler {
 	return mw.Recover(slog.New(slog.NewTextHandler(io.Discard, nil)))(next)
 }
+
+func TestForwardedClient(t *testing.T) {
+	for xff, want := range map[string]string{
+		"":                                 "",
+		"203.0.113.9":                      "",            // not written by the load balancer
+		"6.6.6.6,203.0.113.9, 34.120.1.1":  "203.0.113.9", // repeated header lines, joined
+		"203.0.113.9, 34.120.1.1":          "203.0.113.9",
+		"6.6.6.6, 203.0.113.9, 34.120.1.1": "203.0.113.9", // a spoofed entry is ignored
+		"2001:db8::1, 34.120.1.1":          "2001:db8::1",
+		"not-an-ip, 34.120.1.1":            "",
+	} {
+		if got := forwardedClient(xff); got != want {
+			t.Errorf("forwardedClient(%q) = %q, want %q", xff, got, want)
+		}
+	}
+}

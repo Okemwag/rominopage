@@ -85,7 +85,7 @@ type webhookPayload struct {
 }
 
 // Process fans each leadgen change out to a tenant job per organization.
-func (p WebhookProvider) Process(ctx context.Context, tx pgx.Tx, ins jobs.Inserter, payload []byte) error {
+func (p WebhookProvider) Process(ctx context.Context, tx pgx.Tx, ins jobs.Inserter, _ uuid.UUID, payload []byte) error {
 	var body webhookPayload
 	if err := json.Unmarshal(payload, &body); err != nil {
 		return river.JobCancel(fmt.Errorf("meta webhook: %w", err))

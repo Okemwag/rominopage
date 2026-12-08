@@ -1,5 +1,6 @@
 "use client";
 
+import { OFFLINE_REFETCH_MS, useLiveConnected } from "@/components/workspace/live-updates";
 import { Composer, useSendText } from "@/components/inbox/composer";
 import { formatLeft, inboxKeys, mediaUrl, windowState, type Conversation, type Message } from "@/components/inbox/data";
 import { Badge } from "@/components/ui/badge";
@@ -17,14 +18,16 @@ import { useMembers } from "@/lib/api/hooks";
 import { formatDateTime, formatTime, zonedDateKey, zonedParts, zonedToUtc } from "@/lib/format";
 import { cn } from "@/lib";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowLeft, Check, CheckCheck, CheckCircle2, Clock, Download, FileText, MessageCircleOff, RotateCcw, TimerReset, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowLeft, Check, CheckCheck, CheckCircle2, Clock, Download, FileText, MessageCircleOff, RotateCcw, TimerReset, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 export function Thread({ conversationId }: { conversationId: string }) {
     const { orgId, path, href } = useOrg();
+    const live = useLiveConnected();
     const conv = useQuery({
+        refetchInterval: live ? false : OFFLINE_REFETCH_MS,
         queryKey: inboxKeys.one(orgId, conversationId),
         queryFn: () => unwrap(api.GET("/v1/organizations/{organization_id}/conversations/{conversation_id}", { params: { path: { ...path, conversation_id: conversationId } } })),
         retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2,
@@ -112,8 +115,10 @@ function ThreadHeader({ c }: { c: Conversation }) {
         onError: (e) => conflict(e, refetch),
     });
     const tz = org.timezone;
+    // Recomputed each time the menu opens, so "in 3 hours" stays true.
+    const [menuOpenedAt, setMenuOpenedAt] = useState(() => Date.now());
     const snoozeOptions = useMemo(() => {
-        const now = new Date();
+        const now = new Date(menuOpenedAt);
         const p = zonedParts(now, tz);
         const at = (daysAhead: number, hour: number) => zonedToUtc(p.year, p.month, p.day + daysAhead, hour, 0, tz);
         const daysToMonday = ((7 - p.weekday) % 7) || 7;
@@ -122,7 +127,7 @@ function ThreadHeader({ c }: { c: Conversation }) {
             { label: "Tomorrow, 9:00", at: at(1, 9) },
             { label: "Monday, 9:00", at: at(daysToMonday, 9) },
         ];
-    }, [tz]);
+    }, [tz, menuOpenedAt]);
     const closed = c.status === "resolved" || c.status === "snoozed";
     const canReply = can("conversation.reply");
 
@@ -149,7 +154,7 @@ function ThreadHeader({ c }: { c: Conversation }) {
                 <Button variant="outline" className="h-10" disabled={status.isPending} onClick={() => status.mutate({ status: "open" })}><RotateCcw /> Reopen</Button>
             ) : (
                 <>
-                    <DropdownMenu>
+                    <DropdownMenu onOpenChange={(o) => { if (o) setMenuOpenedAt(Date.now()); }}>
                         <DropdownMenuTrigger asChild>
                             <Button variant="outline" className="h-10" disabled={status.isPending}><TimerReset /> <span className="hidden sm:inline">Snooze</span></Button>
                         </DropdownMenuTrigger>
@@ -181,7 +186,9 @@ function AssigneeSelect({ value, onChange, disabled }: { value: string; onChange
 
 function Messages({ c }: { c: Conversation }) {
     const { orgId, path, org } = useOrg();
+    const live = useLiveConnected();
     const list = useInfiniteQuery({
+        refetchInterval: live ? false : OFFLINE_REFETCH_MS,
         queryKey: inboxKeys.messages(orgId, c.id),
         queryFn: ({ pageParam }) => unwrapList(api.GET("/v1/organizations/{organization_id}/conversations/{conversation_id}/messages", {
             params: { path: { ...path, conversation_id: c.id }, query: { cursor: pageParam, limit: 50 } },
@@ -197,9 +204,23 @@ function Messages({ c }: { c: Conversation }) {
     // just sent one); someone reading history isn't pulled away.
     const atBottom = useRef(true);
     const last = messages.at(-1);
+    const [unseen, setUnseen] = useState(false);
+    const toBottom = () => {
+        const el = scroller.current;
+        if (el) {
+            el.scrollTop = el.scrollHeight;
+            // The button disappears; keep keyboard focus in the thread.
+            el.focus({ preventScroll: true });
+        }
+        setUnseen(false);
+    };
     useLayoutEffect(() => {
         const el = scroller.current;
-        if (el && (atBottom.current || last?.direction === "outbound")) el.scrollTop = el.scrollHeight;
+        if (!el) return;
+        if (atBottom.current || last?.direction === "outbound") el.scrollTop = el.scrollHeight;
+        // Depends on the scroll position, known only after layout.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        else if (last?.direction === "inbound") setUnseen(true);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per new last message
     }, [lastId]);
     // Screen readers hear new customer messages, not every page load.
@@ -225,33 +246,44 @@ function Messages({ c }: { c: Conversation }) {
         return starts;
     }, [messages, org.timezone]);
     return (
-        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto bg-muted/20 px-3 py-4 md:px-6" role="log" aria-label={`Messages with ${c.contact_name}`} aria-live="off"
-            onScroll={(e) => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
-            <p className="sr-only" aria-live="polite">{announcement}</p>
-            {list.isPending ? <div className="space-y-3">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className={cn("h-12 w-2/3", i % 2 && "ml-auto")} />)}</div>
-                : list.isError ? <QueryError error={list.error} retry={() => list.refetch()} />
-                : (
-                    <ol className="mx-auto max-w-3xl space-y-2">
-                        {list.hasNextPage && (
-                            <li className="pb-2 text-center">
-                                <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{list.isFetchingNextPage ? "Loading…" : "Load earlier messages"}</Button>
-                            </li>
-                        )}
-                        {messages.length === 0 && <li className="py-10 text-center text-sm text-muted-foreground">No messages yet.</li>}
-                        {messages.map((m) => {
-                            return (
-                                <li key={m.id}>
-                                    {dayStarts.has(m.id) && (
-                                        <p className="my-3 text-center text-xs font-medium text-muted-foreground">
-                                            {new Intl.DateTimeFormat("en-KE", { weekday: "long", day: "numeric", month: "long", timeZone: org.timezone }).format(new Date(m.created_at))}
-                                        </p>
-                                    )}
-                                    <Bubble m={m} c={c} />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+            {unseen && (
+                <Button variant="blue" className="absolute inset-x-0 bottom-3 z-10 mx-auto h-11 w-fit rounded-full shadow-lg" onClick={toBottom}>
+                    <ArrowDown /> New messages
+                </Button>
+            )}
+            <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto bg-muted/20 px-3 py-4 md:px-6" role="log" aria-label={`Messages with ${c.contact_name}`} aria-live="off" tabIndex={-1}
+                onScroll={(e) => {
+                    const el = e.currentTarget;
+                    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+                    if (atBottom.current && unseen) setUnseen(false);
+                }}>
+                <p className="sr-only" aria-live="polite">{announcement}</p>
+                {list.isPending ? <div className="space-y-3">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className={cn("h-12 w-2/3", i % 2 && "ml-auto")} />)}</div>
+                    : list.isError ? <QueryError error={list.error} retry={() => list.refetch()} />
+                    : (
+                        <ol className="mx-auto max-w-3xl space-y-2">
+                            {list.hasNextPage && (
+                                <li className="pb-2 text-center">
+                                    <Button variant="outline" size="sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{list.isFetchingNextPage ? "Loading…" : "Load earlier messages"}</Button>
                                 </li>
-                            );
-                        })}
-                    </ol>
-                )}
+                            )}
+                            {messages.length === 0 && <li className="py-10 text-center text-sm text-muted-foreground">No messages yet.</li>}
+                            {messages.map((m) => {
+                                return (
+                                    <li key={m.id}>
+                                        {dayStarts.has(m.id) && (
+                                            <p className="my-3 text-center text-xs font-medium text-muted-foreground">
+                                                {new Intl.DateTimeFormat("en-KE", { weekday: "long", day: "numeric", month: "long", timeZone: org.timezone }).format(new Date(m.created_at))}
+                                            </p>
+                                        )}
+                                        <Bubble m={m} c={c} />
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                    )}
+            </div>
         </div>
     );
 }
@@ -287,7 +319,7 @@ function Bubble({ m, c }: { m: Message; c: Conversation }) {
                 <p className={cn("mt-1 flex items-center justify-end gap-1 text-[11px] text-muted-foreground")}>
                     {out && m.sender_name && <span className="mr-1 truncate">{m.sender_name}</span>}
                     <time dateTime={m.created_at}>{formatTime(m.created_at, org.timezone)}</time>
-                    {out && <><StatusIcon status={m.status} /><span className="sr-only">{STATUS_LABEL[m.status] ?? m.status}</span></>}
+                    {out && <><span title={STATUS_LABEL[m.status] ?? m.status}><StatusIcon status={m.status} /></span><span className="sr-only">{STATUS_LABEL[m.status] ?? m.status}</span></>}
                 </p>
                 {out && problem && <SendProblem m={m} c={c} />}
             </div>

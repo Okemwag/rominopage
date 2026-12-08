@@ -1,0 +1,26 @@
+# The application: namespace salesflow only, no cluster-scoped kinds except
+# its own Namespace.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: salesflow
+  namespace: argocd
+spec:
+  description: SalesFlow application
+  sourceRepos:
+    - git@github.com:Okemwag/rominopage.git
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: salesflow}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+  namespaceResourceBlacklist:
+    - {group: "", kind: ResourceQuota}
+    - {group: rbac.authorization.k8s.io, kind: "*"}
+  orphanedResources: {warn: true}
+  roles:
+    - name: deployers
+      description: May sync and roll back; production syncs are manual.
+      policies:
+        - p, proj:salesflow:deployers, applications, get, salesflow/*, allow
+        - p, proj:salesflow:deployers, applications, sync, salesflow/*, allow
+      groups: [salesflow-deployers]

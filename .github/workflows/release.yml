@@ -1,0 +1,199 @@
+name: Release
+# Build once on main → push to staging's Artifact Registry by digest → scan,
+# SBOM, provenance, cosign keyless signature → write the digests into the
+# staging overlay (Argo CD syncs). `promote` (manual, production approval)
+# copies the signed images to production's registry and opens the PR that
+# moves the production overlay. See the gitops-argocd and supply-chain skills.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - "infrastructure/k8s/overlays/**" # the deploy commits themselves
+  workflow_dispatch:
+    inputs:
+      promote:
+        description: Promote what's in staging to production (opens a PR)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  REGION: africa-south1
+  STAGING_REPO: africa-south1-docker.pkg.dev/salesflow-staging/salesflow
+  PRODUCTION_REPO: africa-south1-docker.pkg.dev/salesflow-production/salesflow
+  TRIVY_IMAGE: aquasec/trivy:0.77.0
+
+jobs:
+  build:
+    if: ${{ !inputs.promote }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation and cosign keyless
+    strategy:
+      fail-fast: true
+      matrix:
+        image: [backend, web]
+    outputs:
+      backend: ${{ steps.digest.outputs.backend }}
+      web: ${{ steps.digest.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_RELEASE_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.gcp.outputs.access_token }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.STAGING_REPO }}/${{ matrix.image }}
+          tags: type=sha,format=long
+          labels: |
+            org.opencontainers.image.title=salesflow-${{ matrix.image }}
+            org.opencontainers.image.licenses=Proprietary
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.image }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: Gate on the pushed digest (Trivy)
+        env:
+          IMAGE: ${{ env.STAGING_REPO }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}
+          TRIVY_USERNAME: oauth2accesstoken
+          TRIVY_PASSWORD: ${{ steps.gcp.outputs.access_token }}
+        run: |
+          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD -v "$PWD:/repo" -w /repo "$TRIVY_IMAGE" image \
+            --ignorefile .trivyignore.yaml --scanners vuln,secret --ignore-unfixed \
+            --severity HIGH,CRITICAL --exit-code 1 "$IMAGE"
+          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD -v "$PWD:/repo" -w /repo "$TRIVY_IMAGE" image \
+            --format spdx-json --output sbom-${{ matrix.image }}.spdx.json "$IMAGE"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign and attest the SBOM (keyless, GitHub OIDC)
+        env:
+          IMAGE: ${{ env.STAGING_REPO }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "$IMAGE"
+          cosign attest --yes --type spdxjson --predicate sbom-${{ matrix.image }}.spdx.json "$IMAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom-${{ matrix.image }}.spdx.json
+          retention-days: 90
+      - id: digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "${{ matrix.image }}=$DIGEST" >> "$GITHUB_OUTPUT"
+
+  deploy-staging:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    permissions:
+      contents: write # commits the new digests (main allows this bot; see docs/runbooks/release.md)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Point the staging overlay at the new digests
+        env:
+          BACKEND: ${{ env.STAGING_REPO }}/backend@${{ needs.build.outputs.backend }}
+          WEB: ${{ env.STAGING_REPO }}/web@${{ needs.build.outputs.web }}
+        run: |
+          docker run --rm -u "$(id -u)" -v "$PWD/infrastructure/k8s:/k8s" -w /k8s/overlays/staging \
+            registry.k8s.io/kustomize/kustomize:v5.7.1 edit set image "salesflow-backend=$BACKEND" "salesflow-web=$WEB"
+          git config user.name "salesflow-release[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add infrastructure/k8s/overlays/staging/kustomization.yaml
+          git commit -m "deploy(staging): ${GITHUB_SHA::12}"
+          # main may have moved while the images built.
+          git pull --rebase origin main
+          git push origin HEAD:main
+
+  promote:
+    if: ${{ inputs.promote }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production # required reviewers
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the digests running in staging
+        id: staging
+        run: |
+          docker run --rm -v "$PWD/infrastructure/k8s:/k8s:ro" registry.k8s.io/kustomize/kustomize:v5.7.1 \
+            build /k8s/overlays/staging > staging.yaml
+          for name in backend web; do
+            digest=$(grep -oE "/salesflow/$name@sha256:[0-9a-f]{64}" staging.yaml | head -1 | cut -d@ -f2)
+            [ -n "$digest" ] || { echo "::error::no released digest for $name in staging"; exit 1; }
+            echo "$name=$digest" >> "$GITHUB_OUTPUT"
+          done
+      - id: gcp
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_RELEASE_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.gcp.outputs.access_token }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify, then copy image + signature + SBOM to production
+        env:
+          BACKEND: ${{ steps.staging.outputs.backend }}
+          WEB: ${{ steps.staging.outputs.web }}
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/heads/main
+        run: |
+          for pair in "backend=$BACKEND" "web=$WEB"; do
+            name=${pair%%=*}; digest=${pair#*=}
+            cosign verify "$STAGING_REPO/$name@$digest" \
+              --certificate-identity "$IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+            cosign copy --force "$STAGING_REPO/$name@$digest" "$PRODUCTION_REPO/$name:${GITHUB_SHA}"
+          done
+      - name: Point the production overlay at the same digests
+        env:
+          BACKEND: ${{ env.PRODUCTION_REPO }}/backend@${{ steps.staging.outputs.backend }}
+          WEB: ${{ env.PRODUCTION_REPO }}/web@${{ steps.staging.outputs.web }}
+        run: |
+          docker run --rm -u "$(id -u)" -v "$PWD/infrastructure/k8s:/k8s" -w /k8s/overlays/production \
+            registry.k8s.io/kustomize/kustomize:v5.7.1 edit set image "salesflow-backend=$BACKEND" "salesflow-web=$WEB"
+      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          branch: promote/production
+          title: "deploy(production): promote staging digests"
+          commit-message: "deploy(production): promote staging digests"
+          body: |
+            Promotes the images running in staging to production (same digests, signatures copied).
+            After merging, sync `salesflow-production` in Argo CD (docs/runbooks/release.md).
+          add-paths: infrastructure/k8s/overlays/production/kustomization.yaml

@@ -65,7 +65,7 @@ Phase 2 follow-ups (deferred from the Phase 2 review):
 - Real Meta sandbox run (F-META), then flip E13 to Done.
 - Rotating `CREDENTIALS_KEY` (re-wrap data keys) is not built; the key ID is stored for it.
 - Web form spam: no CAPTCHA yet. The rate limiter is in process memory, so limits are per API replica.
-- Retention: purge expired `oauth_states`, old `webhook_inbox` rows and form submissions past the retention policy (DELETE is revoked from the app role, so this needs a migrator-run job).
+- Retention: form submissions past a retention policy (not yet decided). Expired `oauth_states` and old `webhook_inbox` rows are purged since migration 00014, and erasure blanks a contact's form answers.
 - Integration health: `degraded` and per-capability health are not set yet; transient Graph failures only retry.
 - Move OAuth callback work (page subscription, form listing) into a job; it currently runs in the request.
 - SLA history: `sla_breached_at` means "currently breached"; add `sla_first_breached_at` for reply-time reporting (E20).
@@ -87,18 +87,46 @@ Design: [ADR 0008](adr/0008-unified-inbox.md); plan: [phase-3.md](plans/phase-3.
 | E18 | Inbox UI: list with views (open, mine, unassigned, unread, snoozed, resolved) and search, thread with day lines, delivery ticks, failure reasons and safe resend, composer (Enter to send, attach/paste, template dialog with preview, window countdown), assign/snooze/resolve, live updates, sidebar badge, dashboard tile, Settings → WhatsApp, contact "WhatsApp" action (open or start with a template), phone layout | `pnpm test` (window, countdown, template rendering); live Playwright smoke at 1440×900 and 390×844 (seeded data, SSE, mark read, closed window, settings, contact action, no overflow) | **Implemented.** No committed Playwright flow yet (the e2e suite has no backend) |
 
 Phase 3 follow-ups:
-- Real Meta/WhatsApp sandbox run (F-META/F-WA), including Embedded Signup; then flip E17 to Done.
-- Committed e2e flows for the inbox against a seeded backend.
+- Real Meta/WhatsApp sandbox run (F-META/F-WA), including Embedded Signup and the template status webhook; then flip E17 to Done.
+- Committed e2e flows for the inbox against a seeded backend (the Playwright suite runs without an API today).
 - Message search across bodies (only names and numbers today), saved inbox views, keyboard shortcuts in the list.
 - Audio/video uploads and stickers outbound; template headers with media; interactive messages.
-- SSE across regions or many API replicas (each process holds one LISTEN connection). No per-member cap on open streams; streams don't re-check a revoked session (only membership) on heartbeat.
-- Retention (Kenya DPA): `webhook_inbox` keeps whole WhatsApp payloads (message text, phone numbers) with no purge or erasure path; River job args carry message text and template values. Purge processed payloads and pass IDs only in job args.
-- Outbound attachments are stored before the transaction commits; a rollback leaves an orphaned object (the store has no delete yet).
-- Template status changes only on a manual refresh: subscribe to `message_template_status_update` and sync periodically.
-- Failed receipts are all labelled `invalid_request:<code>`; map Meta's codes to classes.
-- Tests still missing: membership removed mid-stream, team-scope visibility, an assigner seeing unassigned threads, a 429 that keeps failing, a mixed-scope role assigning. Reference T009/T010 from the tests that prove them.
-- Inbox UI: "New messages" pill when scrolled up, draft notice when the window closes mid-typing, refetch fallback when the stream is down for long, Zod validation of the attachment response, the proxy's body limit only checks Content-Length.
-- Search escapes no `%`/`_` and has no trigram index; the stream_events NOTIFY fires per row (collapsed per transaction).
+- SSE across regions or many API replicas (each process holds one LISTEN connection; the 10-stream cap is per process).
+- T009/T010 aren't defined in this repo (they come from the source spec, which isn't checked in); reference them from the proving tests once the definitions are added.
+- The stream_events NOTIFY fires per row (collapsed per transaction); consider a statement-level trigger if inbound bursts slow commits.
+- Deploy note for migration 00014: drain the `inbound` and `outbound` River queues first. Jobs queued in the old format are cancelled (inbound) or sent without template values (outbound).
+- Erasure leftovers: stored webhooks keep an erased person's number and text for up to 7 days (30 if never processed), and an inbound retry running after erasure recreates the contact. Fix: remember erased numbers per workspace (hashed) and skip older messages.
+- Workspaces connected before 00014 have no `waba:` route, so their template webhooks are dropped until they reconnect (the hourly sync still covers them). Backfill the route, and decide how two workspaces sharing one WhatsApp Business Account are handled (the route is unique).
+- Template sync treats a transient token-read error as "not connected" and skips that run.
+- An ambiguous commit failure on send (committed, connection dropped) deletes the staged attachment the message points to.
+- Live updates fall back to polling only on a stream error. A stream that stays open but silent (sleeping laptop, buffering proxy) needs a named heartbeat event and a client watchdog.
+
+Done in the hardening pass (migration 00014):
+- Erasure locks the person's conversations first (no message or download slips in mid-erasure), follows contact merges (merges now move conversations), fails unsent messages, scrubs notifications and WhatsApp lead titles, and deletes files in batches of 100; a download finishing after erasure deletes its copy.
+- Retention: inbound jobs carry a reference to the stored webhook instead of message text and numbers, template values live on the message instead of the send job, and stored webhooks are deleted after 7 days (expired OAuth states a day after expiry) by the hourly retention job. `TestInboxRetentionAndErasure`.
+- Erasure also scrubs the contact's WhatsApp messages (text, template values, attachments, deleted from storage), the conversation's number and preview, and raw website form answers. Sending to an erased conversation is refused.
+- Attachments are uploaded before the transaction and deleted if no message is created.
+- Templates refresh hourly and when Meta sends a template status webhook (routed by the account ID). `TestTemplateStatusWebhook`.
+- Failed receipts are labelled with their real class (`rate_limited`, `authorization_required`, ...).
+- Streams end when the session is signed out or revoked, and a member can hold 10 per API process (429 beyond). `TestInboxStreamLifecycle`.
+- Scope tests: team visibility, a read-all/assign-own role can't take a colleague's conversation, unassigned threads are visible to assigners only, a send that stays rate limited ends `failed`. `TestInboxScopes`.
+- Search escapes `%`/`_`, accepts formatted and local numbers ("+254 711 ...", "(0711) ...") and skips erased conversations. Template syncs from webhooks are grouped in 30 s windows, so a status change during a running sync is never lost. The purge deletes in batches and keeps unprocessed webhooks for 30 days.
+- Inbox UI: "New messages" button when scrolled up, a note that an unsent draft is kept when the window closes, polling every 30 s while live updates are down, fresh snooze times each time the menu opens, delivery status as a tooltip, the attachment response validated, and the web proxy counts body bytes instead of trusting Content-Length.
+
+## Platform: DevSecOps on Google Cloud (ADR 0009)
+
+| Epic | Deliverable | Proof | Status |
+| --- | --- | --- | --- |
+| E36 | Hardened images (distroless backend, digest-pinned bases), GKE manifests (Kustomize, restricted PSS, default-deny NetworkPolicies, Cloud SQL proxy sidecars, Gateway + Cloud Armor), Kyverno admission (registry, digest, signature, read-only FS, limits), Argo CD per cluster, Terraform (VPC, GKE, Cloud SQL, GCS, Artifact Registry, Secret Manager, WIF, KMS, Cloud Armor, monitoring), Ansible (DB bootstrap Job, Argo CD bootstrap, hardened SonarQube VM), CI gates (gitleaks, Trivy fs/IaC/image, Semgrep, CodeQL, hadolint, actionlint, kubeconform, ansible-lint, SonarQube), signed releases with SBOM and provenance, GitOps promotion, runbooks; skills `devsecops` and family | `make sec images platform` locally (Docker only); dependencies upgraded to a clean Trivy report | Implemented, validated locally; not yet applied to a Google Cloud project, CI not yet run |
+
+E36 follow-ups:
+- First apply in real projects (runbook `docs/runbooks/bootstrap.md`); until then nothing has run against GKE, Cloud SQL or Argo CD.
+- **Dispatcher role on Cloud SQL:** verify `CREATE ROLE ... BYPASSRLS` works for `cloudsqlsuperuser`. If it doesn't, write the migration giving `salesflow_dispatcher` explicit RLS policies instead (ADR 0009, Consequences).
+- Domains: replace the `example.com` placeholders in the overlays and `terraform.tfvars`.
+- Cloud Armor WAF runs in preview: tune on staging traffic, then set `waf_enforce = true`.
+- Web unit-test coverage is about 4%, so the SonarQube new-code coverage condition will block untested UI changes. Raise coverage or set the threshold deliberately.
+- Live-updates streams go browser → web → api; the web route's 3600 s backend timeout bounds an SSE connection, and the client reconnects.
+- Optional: Binary Authorization or GKE Security Posture "enterprise", VPC Service Controls around Secret Manager/Cloud SQL, a self-hosted runner in the VPC so SonarQube can be private.
 
 ## Phase 4: automation, analytics and paid MVP launch
 
@@ -122,5 +150,5 @@ E30 invoicing and merchant payments (T016–T019) · E31 Messenger, Instagram, e
 | --- | --- |
 | DEC-02 | KRA eTIMS e-invoicing obligations and design |
 | DEC-03 | Annual discount and billing intervals (the site shows the original 15% toggle, marked preliminary) |
-| DEC-05 | Production hosting provider and region; cross-border data assessment |
+| DEC-05 | Hosting region and cross-border data assessment (provider decided: Google Cloud, default `africa-south1`, ADR 0009) |
 | DEC-06 | Transactional email provider (blocks email verification and password reset) and the SMS provider |

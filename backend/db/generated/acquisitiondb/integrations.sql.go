@@ -552,3 +552,20 @@ func (q *Queries) UpsertRoute(ctx context.Context, arg UpsertRouteParams) error 
 	)
 	return err
 }
+
+const webhookPayload = `-- name: WebhookPayload :one
+SELECT payload FROM webhook_inbox WHERE id = $1 AND provider = $2
+`
+
+type WebhookPayloadParams struct {
+	ID       uuid.UUID
+	Provider string
+}
+
+// Read by tenant jobs that refer to a stored webhook instead of copying it.
+func (q *Queries) WebhookPayload(ctx context.Context, arg WebhookPayloadParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, webhookPayload, arg.ID, arg.Provider)
+	var payload []byte
+	err := row.Scan(&payload)
+	return payload, err
+}

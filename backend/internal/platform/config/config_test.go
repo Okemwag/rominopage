@@ -57,3 +57,19 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		})
 	}
 }
+
+// The scheduler gets only DATABASE_URL in production (least privilege), so it
+// must start without the api/worker secrets; the api must not.
+func TestLoadSchedulerSkipsAppSecrets(t *testing.T) {
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("DATABASE_URL", "postgres://localhost/test")
+	t.Setenv("S3_BUCKET", "bucket")
+	t.Setenv("CREDENTIALS_KEY", "")
+	t.Setenv("RESEND_API_KEY", "")
+	if _, err := LoadScheduler(); err != nil {
+		t.Fatalf("LoadScheduler: %v", err)
+	}
+	if _, err := Load(); err == nil {
+		t.Fatal("Load accepted production config without CREDENTIALS_KEY and RESEND_API_KEY")
+	}
+}

@@ -36,8 +36,10 @@ type Provider interface {
 	// Verify checks the signature over the raw body (constant time).
 	Verify(r *http.Request, body []byte) error
 	// Process runs in a worker, outside any tenant, inside tx: it routes the
-	// payload to organizations by enqueueing tenant jobs through ins.
-	Process(ctx context.Context, tx pgx.Tx, ins jobs.Inserter, payload []byte) error
+	// payload to organizations by enqueueing tenant jobs through ins. Jobs
+	// refer to the stored webhook by inboxID rather than copying personal
+	// data into their arguments.
+	Process(ctx context.Context, tx pgx.Tx, ins jobs.Inserter, inboxID uuid.UUID, payload []byte) error
 }
 
 // WebhookHandler implements SPEC §10: limit, verify, persist, deduplicate,
@@ -189,7 +191,7 @@ func (w *WebhookWorker) process(ctx context.Context, p Provider, id uuid.UUID) e
 	if row.Status == "processed" || row.Status == "ignored" {
 		return nil
 	}
-	if err := p.Process(ctx, tx, w.Jobs, row.Payload); err != nil {
+	if err := p.Process(ctx, tx, w.Jobs, id, row.Payload); err != nil {
 		return err
 	}
 	if err := q.FinishWebhook(ctx, acquisitiondb.FinishWebhookParams{ID: id, Status: "processed"}); err != nil {

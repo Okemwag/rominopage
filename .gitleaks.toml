@@ -1,0 +1,20 @@
+# gitleaks: default rules plus SalesFlow's allowlist. Local and CI
+# credentials are deliberately fake and end in _local_only / _ci_only
+# (CLAUDE.md); anything else that looks like a secret fails the build.
+title = "salesflow"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Local-only and CI-only credentials by convention"
+regexTarget = "match"
+regexes = ['''[A-Za-z0-9_]*_(local_only|ci_only)\b''']
+
+[[allowlists]]
+description = "Placeholders in examples and docs"
+paths = [
+  '''(^|/)[^/]*\.example$''',
+  '''(^|/)vault\.yml\.example$''',
+  '''web/pnpm-lock\.yaml$''',
+]

@@ -1,0 +1,32 @@
+# Local SonarQube for trying analyses before pushing (security-scanning
+# skill). Production SonarQube runs on the hardened VM (Ansible).
+#   docker compose -f infrastructure/sonarqube/compose.yaml up -d
+#   open http://localhost:9000 (admin/admin, then change it), create a token,
+#   SONAR_TOKEN=... make sonar
+# Elasticsearch inside SonarQube needs: sudo sysctl -w vm.max_map_count=524288
+name: salesflow-sonarqube
+services:
+  db:
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: sonar_local_only
+      POSTGRES_DB: sonar
+    volumes: [db:/var/lib/postgresql/data]
+  sonarqube:
+    image: sonarqube:26.12.0.136340-community@sha256:94ee8e7807f7eabc591eb00000a71d6d4e13327e631a3af0cd9b8abe2d3d6be6
+    depends_on: [db]
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: sonar_local_only
+    ports: ["127.0.0.1:9000:9000"]
+    volumes:
+      - data:/opt/sonarqube/data
+      - extensions:/opt/sonarqube/extensions
+      - logs:/opt/sonarqube/logs
+volumes:
+  db: {}
+  data: {}
+  extensions: {}
+  logs: {}

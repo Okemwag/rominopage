@@ -163,7 +163,9 @@ func (h *Hub) listen(ctx context.Context) error {
 	}
 }
 
-// PurgeArgs deletes stream events older than a day (periodic job).
+// PurgeArgs is the hourly retention job: stream events older than a day,
+// and provider data past its use (stored webhooks after 7 days, expired
+// sign-in states; migration 00014).
 type PurgeArgs struct{}
 
 func (PurgeArgs) Kind() string { return "realtime.purge" }
@@ -177,6 +179,10 @@ type PurgeWorker struct {
 }
 
 func (w *PurgeWorker) Work(ctx context.Context, _ *river.Job[PurgeArgs]) error {
-	_, err := inboxdb.New(w.Pool).PurgeStreamEvents(ctx, pgtype.Timestamptz{Time: time.Now().Add(-24 * time.Hour), Valid: true})
+	q := inboxdb.New(w.Pool)
+	if _, err := q.PurgeStreamEvents(ctx, pgtype.Timestamptz{Time: time.Now().Add(-24 * time.Hour), Valid: true}); err != nil {
+		return err
+	}
+	_, err := q.PurgeProviderData(ctx)
 	return err
 }

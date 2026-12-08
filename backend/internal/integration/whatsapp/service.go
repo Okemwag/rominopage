@@ -241,8 +241,11 @@ func (s *Service) connect(ctx context.Context, p authorization.Principal, token,
 			VerifiedName: validation.Clip(num.VerifiedName, 200), QualityRating: lowerText(num.QualityRating)}); err != nil {
 			return err
 		}
-		if err := q.UpsertRoute(ctx, acquisitiondb.UpsertRouteParams{OrganizationID: p.OrganizationID, Provider: provider, ExternalID: phoneNumberID, TargetID: in.ID}); err != nil {
-			return err
+		// The number routes messages; the account routes template updates.
+		for _, ext := range []string{phoneNumberID, wabaRoute(wabaID)} {
+			if err := q.UpsertRoute(ctx, acquisitiondb.UpsertRouteParams{OrganizationID: p.OrganizationID, Provider: provider, ExternalID: ext, TargetID: in.ID}); err != nil {
+				return err
+			}
 		}
 		if tmplErr == nil {
 			if err := storeTemplates(ctx, tx, p.OrganizationID, in.ID, templates); err != nil {

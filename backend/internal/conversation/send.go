@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -55,6 +57,8 @@ type SendInput struct {
 	ReplyToID       *uuid.UUID `json:"reply_to_id"`
 	// Attachment comes from a multipart upload, never JSON.
 	Attachment *Attachment `json:"-"`
+	// staged is the message ID whose attachment was already stored.
+	staged uuid.UUID
 }
 
 type Attachment struct {
@@ -62,6 +66,12 @@ type Attachment struct {
 	MimeType string
 	Filename string
 }
+
+// ErrErased: the contact was erased, so the conversation has no number.
+var ErrErased = apperr.New(409, "CONFLICT", "This contact's data was erased, so the conversation can't be continued.")
+
+// erased reports whether a conversation's address was removed by erasure.
+func erased(address string) bool { return strings.HasPrefix(address, "erased:") }
 
 var ErrWindowClosed = apperr.New(409, "MESSAGE_POLICY_VIOLATION",
 	"More than 24 hours have passed since the customer last wrote, so WhatsApp only allows an approved template. Choose a template to restart the conversation.")
@@ -98,12 +108,36 @@ func (s *Service) Send(ctx context.Context, p authorization.Principal, id uuid.U
 	if in.Template != nil {
 		msgType = "template"
 	}
+	// The attachment is stored before the transaction (no slow upload while
+	// holding a row lock) and removed again if the message isn't created.
+	var stagedKey string
+	if a := in.Attachment; a != nil {
+		// Only members who may reply here can put files in storage.
+		if err := database.InTenantTx(ctx, s.Pool, p.OrganizationID, func(tx pgx.Tx) error {
+			_, err := access(ctx, tx, p, id, authorization.ConversationReply)
+			return err
+		}); err != nil {
+			return Message{}, err
+		}
+		in.staged = ids.New()
+		stagedKey = storage.Key(p.OrganizationID, "media", in.staged)
+		if err := s.Store.Put(ctx, stagedKey, a.MimeType, a.Data); err != nil {
+			return Message{}, err
+		}
+	}
 	var out Message
 	err := database.InTenantTx(ctx, s.Pool, p.OrganizationID, func(tx pgx.Tx) error {
 		var err error
 		out, err = s.sendTx(ctx, tx, p, id, in, msgType)
 		return err
 	})
+	if stagedKey != "" && (err != nil || out.ID != in.staged) {
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if derr := s.Store.Delete(dctx, stagedKey); derr != nil {
+			slog.WarnContext(ctx, "conversation: removing unused attachment", "key", stagedKey, "error", derr)
+		}
+	}
 	return out, err
 }
 
@@ -118,6 +152,9 @@ func (s *Service) sendTx(ctx context.Context, tx pgx.Tx, p authorization.Princip
 		conv, err := access(ctx, tx, p, id, authorization.ConversationReply)
 		if err != nil {
 			return err
+		}
+		if erased(conv.ExternalAddress) {
+			return ErrErased
 		}
 		q := inboxdb.New(tx)
 		if in.ClientMessageID != "" {
@@ -153,10 +190,11 @@ func (s *Service) sendTx(ctx context.Context, tx pgx.Tx, p authorization.Princip
 		var mediaStatus pgtype.Text
 		msgID := ids.New()
 		if a := in.Attachment; a != nil {
-			key := storage.Key(p.OrganizationID, "media", msgID)
-			if err := s.Store.Put(ctx, key, a.MimeType, a.Data); err != nil {
-				return err
+			if in.staged == uuid.Nil {
+				return errors.New("conversation: attachment not staged")
 			}
+			msgID = in.staged
+			key := storage.Key(p.OrganizationID, "media", msgID)
 			mediaJSON = mustJSON(mediaRef{Key: key, MimeType: a.MimeType, Filename: validation.Clip(a.Filename, 200), Size: int64(len(a.Data))})
 			mediaStatus = pgtype.Text{String: "available", Valid: true}
 			body = validation.Clip(strings.TrimSpace(in.Text), 1024) // caption
@@ -170,12 +208,12 @@ func (s *Service) sendTx(ctx context.Context, tx pgx.Tx, p authorization.Princip
 		}
 		m, err := q.InsertOutboundMessage(ctx, inboxdb.InsertOutboundMessageParams{ID: msgID, OrganizationID: p.OrganizationID, ConversationID: id,
 			MessageType: msgType, Body: body, SentByMembershipID: p.Actor(), ClientMessageID: pgtype.Text{String: in.ClientMessageID, Valid: in.ClientMessageID != ""},
-			TemplateName: tmplName, TemplateLanguage: tmplLang, Media: mediaJSON, MediaStatus: mediaStatus, ReplyToMessageID: replyTo})
+			TemplateName: tmplName, TemplateLanguage: tmplLang, Media: mediaJSON, MediaStatus: mediaStatus, ReplyToMessageID: replyTo,
+			TemplateParams: templateParamsJSON(in.Template)})
 		if err != nil {
 			return err
 		}
-		params := in.Template
-		if _, err := s.Jobs.InsertTx(ctx, tx, SendArgs{OrganizationID: p.OrganizationID, MessageID: m.ID, Params: templateParams(params)}, nil); err != nil {
+		if _, err := s.Jobs.InsertTx(ctx, tx, SendArgs{OrganizationID: p.OrganizationID, MessageID: m.ID}, nil); err != nil {
 			return err
 		}
 		c, err := q.RecordOutbound(ctx, inboxdb.RecordOutboundParams{OrganizationID: p.OrganizationID, ID: id, Preview: preview(msgType, body, in.Attachment)})
@@ -201,11 +239,13 @@ func (s *Service) sendTx(ctx context.Context, tx pgx.Tx, p authorization.Princip
 	return out, err
 }
 
-func templateParams(t *TemplateInput) []string {
+// templateParamsJSON stores a template's values on the message, so the send
+// job's arguments carry no personal data.
+func templateParamsJSON(t *TemplateInput) []byte {
 	if t == nil {
 		return nil
 	}
-	return t.Params
+	return mustJSON(append([]string{}, t.Params...))
 }
 
 // renderTemplate fills the body's {{n}} placeholders for the stored copy and
@@ -261,7 +301,6 @@ func emitMessage(ctx context.Context, tx pgx.Tx, c inboxdb.Conversation, m inbox
 type SendArgs struct {
 	OrganizationID uuid.UUID `json:"organization_id"`
 	MessageID      uuid.UUID `json:"message_id"`
-	Params         []string  `json:"params,omitempty"`
 }
 
 func (SendArgs) Kind() string { return "conversation.send" }
@@ -309,8 +348,17 @@ func (w *SendWorker) Work(ctx context.Context, job *river.Job[SendArgs]) error {
 		if err != nil {
 			return err
 		}
+		if erased(c.ExternalAddress) {
+			// Erasure fails queued messages; this only guards a stale claim.
+			return river.JobCancel(ErrErased)
+		}
 		out = Outbound{OrganizationID: a.OrganizationID, IntegrationID: c.IntegrationID, PhoneNumberID: c.PhoneNumberID, To: c.ExternalAddress,
-			Type: m.MessageType, Text: m.Body, TemplateName: m.TemplateName.String, TemplateLanguage: m.TemplateLanguage.String, TemplateParams: a.Params}
+			Type: m.MessageType, Text: m.Body, TemplateName: m.TemplateName.String, TemplateLanguage: m.TemplateLanguage.String}
+		if len(m.TemplateParams) > 0 {
+			if err := json.Unmarshal(m.TemplateParams, &out.TemplateParams); err != nil {
+				return fmt.Errorf("conversation: template params: %w", err)
+			}
+		}
 		if m.MessageType == "template" {
 			out.Text = ""
 		}

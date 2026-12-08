@@ -1,0 +1,64 @@
+# Managed by Ansible (roles/sonarqube). SonarQube is only reachable through
+# Caddy (TLS); the database has no published port.
+name: sonarqube
+services:
+  db:
+    image: {{ sonarqube_postgres_image }}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sonar
+      POSTGRES_DB: sonar
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes: [db:/var/lib/postgresql/data]
+    networks: [backend]
+    security_opt: ["no-new-privileges:true"]
+
+  sonarqube:
+    image: {{ sonarqube_image }}
+    restart: unless-stopped
+    depends_on: [db]
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+    # SonarQube reads the password only from env; the entrypoint loads it
+    # from the secret file so it isn't in the compose file.
+    entrypoint: ["/bin/sh", "-c", "SONAR_JDBC_PASSWORD=$$(cat /run/secrets/db_password) exec /opt/sonarqube/docker/entrypoint.sh"]
+    secrets: [db_password]
+    volumes:
+      - data:/opt/sonarqube/data
+      - extensions:/opt/sonarqube/extensions
+      - logs:/opt/sonarqube/logs
+    networks: [backend, frontend]
+    security_opt: ["no-new-privileges:true"]
+    ulimits:
+      nofile: {soft: 131072, hard: 131072}
+
+  caddy:
+    image: {{ sonarqube_caddy_image }}
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [frontend]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+
+secrets:
+  db_password:
+    file: ./db_password
+
+networks:
+  backend: {internal: true}
+  frontend: {}
+
+volumes:
+  db: {}
+  data: {}
+  extensions: {}
+  logs: {}
+  caddy_data: {}
+  caddy_config: {}

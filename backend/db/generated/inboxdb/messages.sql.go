@@ -12,8 +12,61 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const conversationMediaKeys = `-- name: ConversationMediaKeys :many
+SELECT (media->>'key')::text AS key
+FROM messages
+WHERE organization_id = $1 AND conversation_id = ANY($2::uuid[]) AND media ? 'key'
+`
+
+type ConversationMediaKeysParams struct {
+	OrganizationID uuid.UUID
+	Ids            []uuid.UUID
+}
+
+// Stored attachments of these conversations, deleted on erasure.
+func (q *Queries) ConversationMediaKeys(ctx context.Context, arg ConversationMediaKeysParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, conversationMediaKeys, arg.OrganizationID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const eraseConversationMessages = `-- name: EraseConversationMessages :exec
+UPDATE messages SET body = CASE WHEN body = '' THEN '' ELSE '[erased]' END, media = NULL, media_status = NULL,
+    template_params = NULL, error_detail = NULL,
+    status = CASE WHEN status IN ('queued', 'sending') THEN 'failed' ELSE status END,
+    error_code = CASE WHEN status IN ('queued', 'sending') THEN 'invalid_request:erased' ELSE error_code END,
+    failed_at = CASE WHEN status IN ('queued', 'sending') THEN now() ELSE failed_at END,
+    updated_at = now()
+WHERE organization_id = $1 AND conversation_id = ANY($2::uuid[])
+`
+
+type EraseConversationMessagesParams struct {
+	OrganizationID uuid.UUID
+	Ids            []uuid.UUID
+}
+
+// Unsent messages fail instead of going out to an erased number.
+func (q *Queries) EraseConversationMessages(ctx context.Context, arg EraseConversationMessagesParams) error {
+	_, err := q.db.Exec(ctx, eraseConversationMessages, arg.OrganizationID, arg.Ids)
+	return err
+}
+
 const getMessage = `-- name: GetMessage :one
-SELECT id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at FROM messages WHERE organization_id = $1 AND id = $2
+SELECT id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at, template_params FROM messages WHERE organization_id = $1 AND id = $2
 `
 
 type GetMessageParams struct {
@@ -49,6 +102,7 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (Message
 		&i.FailedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TemplateParams,
 	)
 	return i, err
 }
@@ -58,7 +112,7 @@ INSERT INTO messages (id, organization_id, conversation_id, direction, message_t
     media, media_status, provider_timestamp, created_at)
 VALUES ($1, $2, $3, 'inbound', $4, $5, 'delivered', $6, $7, $8, $9, $9)
 ON CONFLICT (organization_id, provider_message_id) WHERE provider_message_id IS NOT NULL DO NOTHING
-RETURNING id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at
+RETURNING id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at, template_params
 `
 
 type InsertInboundMessageParams struct {
@@ -112,16 +166,17 @@ func (q *Queries) InsertInboundMessage(ctx context.Context, arg InsertInboundMes
 		&i.FailedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TemplateParams,
 	)
 	return i, err
 }
 
 const insertOutboundMessage = `-- name: InsertOutboundMessage :one
 INSERT INTO messages (id, organization_id, conversation_id, direction, message_type, body, status, sent_by_membership_id,
-    client_message_id, template_name, template_language, media, media_status, reply_to_message_id)
-VALUES ($1, $2, $3, 'outbound', $4, $5, 'queued', $6, $7, $8, $9, $10, $11, $12)
+    client_message_id, template_name, template_language, media, media_status, reply_to_message_id, template_params)
+VALUES ($1, $2, $3, 'outbound', $4, $5, 'queued', $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (organization_id, conversation_id, client_message_id) WHERE client_message_id IS NOT NULL DO NOTHING
-RETURNING id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at
+RETURNING id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at, template_params
 `
 
 type InsertOutboundMessageParams struct {
@@ -137,6 +192,7 @@ type InsertOutboundMessageParams struct {
 	Media              []byte
 	MediaStatus        pgtype.Text
 	ReplyToMessageID   uuid.NullUUID
+	TemplateParams     []byte
 }
 
 func (q *Queries) InsertOutboundMessage(ctx context.Context, arg InsertOutboundMessageParams) (Message, error) {
@@ -153,6 +209,7 @@ func (q *Queries) InsertOutboundMessage(ctx context.Context, arg InsertOutboundM
 		arg.Media,
 		arg.MediaStatus,
 		arg.ReplyToMessageID,
+		arg.TemplateParams,
 	)
 	var i Message
 	err := row.Scan(
@@ -180,12 +237,13 @@ func (q *Queries) InsertOutboundMessage(ctx context.Context, arg InsertOutboundM
 		&i.FailedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TemplateParams,
 	)
 	return i, err
 }
 
 const listMessages = `-- name: ListMessages :many
-SELECT m.id, m.organization_id, m.conversation_id, m.direction, m.message_type, m.body, m.status, m.provider_message_id, m.sent_by_membership_id, m.client_message_id, m.template_name, m.template_language, m.media, m.media_status, m.reply_to_message_id, m.error_code, m.error_detail, m.provider_timestamp, m.sent_at, m.delivered_at, m.read_at, m.failed_at, m.created_at, m.updated_at, u.full_name AS sender_name
+SELECT m.id, m.organization_id, m.conversation_id, m.direction, m.message_type, m.body, m.status, m.provider_message_id, m.sent_by_membership_id, m.client_message_id, m.template_name, m.template_language, m.media, m.media_status, m.reply_to_message_id, m.error_code, m.error_detail, m.provider_timestamp, m.sent_at, m.delivered_at, m.read_at, m.failed_at, m.created_at, m.updated_at, m.template_params, u.full_name AS sender_name
 FROM messages m
 LEFT JOIN memberships ms ON ms.organization_id = m.organization_id AND ms.id = m.sent_by_membership_id
 LEFT JOIN users u ON u.id = ms.user_id
@@ -229,6 +287,7 @@ type ListMessagesRow struct {
 	FailedAt           pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
+	TemplateParams     []byte
 	SenderName         pgtype.Text
 }
 
@@ -272,6 +331,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 			&i.FailedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TemplateParams,
 			&i.SenderName,
 		); err != nil {
 			return nil, err
@@ -285,7 +345,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 }
 
 const lockMessage = `-- name: LockMessage :one
-SELECT id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at FROM messages WHERE organization_id = $1 AND id = $2 FOR UPDATE
+SELECT id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at, template_params FROM messages WHERE organization_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockMessageParams struct {
@@ -321,12 +381,13 @@ func (q *Queries) LockMessage(ctx context.Context, arg LockMessageParams) (Messa
 		&i.FailedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TemplateParams,
 	)
 	return i, err
 }
 
 const messageByClientID = `-- name: MessageByClientID :one
-SELECT id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at FROM messages WHERE organization_id = $1 AND conversation_id = $2 AND client_message_id = $3
+SELECT id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at, template_params FROM messages WHERE organization_id = $1 AND conversation_id = $2 AND client_message_id = $3
 `
 
 type MessageByClientIDParams struct {
@@ -363,12 +424,13 @@ func (q *Queries) MessageByClientID(ctx context.Context, arg MessageByClientIDPa
 		&i.FailedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TemplateParams,
 	)
 	return i, err
 }
 
 const messageByProviderID = `-- name: MessageByProviderID :one
-SELECT id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at FROM messages WHERE organization_id = $1 AND provider_message_id = $2 FOR UPDATE
+SELECT id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at, template_params FROM messages WHERE organization_id = $1 AND provider_message_id = $2 FOR UPDATE
 `
 
 type MessageByProviderIDParams struct {
@@ -404,12 +466,14 @@ func (q *Queries) MessageByProviderID(ctx context.Context, arg MessageByProvider
 		&i.FailedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TemplateParams,
 	)
 	return i, err
 }
 
-const setMessageMedia = `-- name: SetMessageMedia :exec
-UPDATE messages SET media = $3, media_status = $4, updated_at = now() WHERE organization_id = $1 AND id = $2
+const setMessageMedia = `-- name: SetMessageMedia :execrows
+UPDATE messages SET media = $3, media_status = $4, updated_at = now()
+WHERE organization_id = $1 AND id = $2 AND media_status IS NOT NULL
 `
 
 type SetMessageMediaParams struct {
@@ -419,14 +483,18 @@ type SetMessageMediaParams struct {
 	MediaStatus    pgtype.Text
 }
 
-func (q *Queries) SetMessageMedia(ctx context.Context, arg SetMessageMediaParams) error {
-	_, err := q.db.Exec(ctx, setMessageMedia,
+// Erased messages (media_status cleared) never get an attachment back.
+func (q *Queries) SetMessageMedia(ctx context.Context, arg SetMessageMediaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMessageMedia,
 		arg.OrganizationID,
 		arg.ID,
 		arg.Media,
 		arg.MediaStatus,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setMessageStatus = `-- name: SetMessageStatus :one
@@ -439,7 +507,7 @@ UPDATE messages SET status = $1,
     failed_at = CASE WHEN $1 = 'failed' THEN $5::timestamptz ELSE failed_at END,
     updated_at = now()
 WHERE organization_id = $6 AND id = $7
-RETURNING id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at
+RETURNING id, organization_id, conversation_id, direction, message_type, body, status, provider_message_id, sent_by_membership_id, client_message_id, template_name, template_language, media, media_status, reply_to_message_id, error_code, error_detail, provider_timestamp, sent_at, delivered_at, read_at, failed_at, created_at, updated_at, template_params
 `
 
 type SetMessageStatusParams struct {
@@ -488,6 +556,7 @@ func (q *Queries) SetMessageStatus(ctx context.Context, arg SetMessageStatusPara
 		&i.FailedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TemplateParams,
 	)
 	return i, err
 }

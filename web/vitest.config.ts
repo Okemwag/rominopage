@@ -12,5 +12,12 @@ export default defineConfig({
     test: {
         environment: "node",
         include: ["tests/unit/**/*.test.{ts,tsx}"],
+        // `pnpm test:coverage` writes coverage/lcov.info for SonarQube.
+        coverage: {
+            provider: "v8",
+            reporter: ["text-summary", "lcov"],
+            include: ["src/**/*.{ts,tsx}"],
+            exclude: ["src/lib/api/schema.d.ts", "src/**/*.d.ts"],
+        },
     },
 });

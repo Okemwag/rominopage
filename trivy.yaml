@@ -1,0 +1,18 @@
+# Trivy settings shared by `make sec`, `make images`, the k8s validation and CI.
+severity: [HIGH, CRITICAL]
+exit-code: 1
+scan:
+  scanners: [vuln, secret, misconfig]
+  skip-dirs:
+    - "**/node_modules"
+    - "**/.next"
+    - "**/.terraform"
+    - "**/.collections"
+    - backend/.bin
+    - web/test-results
+    - web/playwright-report
+vulnerability:
+  ignore-unfixed: true
+misconfiguration:
+  # Rendered Kubernetes, Dockerfiles, Terraform, GitHub workflows.
+  scanners: [kubernetes, dockerfile, terraform, cloudformation, helm, azure-arm]

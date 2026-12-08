@@ -1,0 +1,8 @@
+# Copy to vault.yml, fill in, then: ansible-vault encrypt vault.yml
+# Only bootstrap values live here; application secrets are in Secret Manager.
+---
+vault_sonarqube_db_password: change_me
+vault_argocd_repo_ssh_key: |
+  -----BEGIN OPENSSH PRIVATE KEY-----
+  (read-only deploy key for the repository)
+  -----END OPENSSH PRIVATE KEY-----

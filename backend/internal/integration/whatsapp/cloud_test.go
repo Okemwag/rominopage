@@ -63,3 +63,15 @@ func TestTranslate(t *testing.T) {
 		t.Fatalf("button: %+v", b)
 	}
 }
+
+func TestReceiptClass(t *testing.T) {
+	for code, want := range map[int]conversation.Class{
+		130429: conversation.RateLimited, 131056: conversation.RateLimited,
+		131005: conversation.AuthorizationRequired, 190: conversation.AuthorizationRequired,
+		131026: conversation.InvalidRequest, 131047: conversation.InvalidRequest,
+	} {
+		if got := receiptClass(code); got != want {
+			t.Errorf("receiptClass(%d) = %s, want %s", code, got, want)
+		}
+	}
+}

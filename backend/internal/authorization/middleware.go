@@ -28,7 +28,9 @@ func RequireMembership(svc *Service, log *slog.Logger) func(http.Handler) http.H
 				return
 			}
 			orgID, err := uuid.Parse(chi.URLParam(r, OrganizationParam))
-			if err != nil {
+			// The nil UUID parses but names no organization (and the tenant
+			// transaction rejects it), so it's a plain 404 too.
+			if err != nil || orgID == uuid.Nil {
 				respond.Error(w, r, http.StatusNotFound, respond.CodeNotFound, "Organization not found.")
 				return
 			}

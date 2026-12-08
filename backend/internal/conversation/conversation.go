@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Okemwag/rominopage/backend/internal/platform/validation"
 	"strings"
 	"time"
 
@@ -43,6 +44,8 @@ type Service struct {
 	Jobs     jobs.Inserter
 	Store    storage.Store
 	Channel  Channel
+	// Inbound reads inbound jobs' content from stored webhooks.
+	Inbound InboundSource
 }
 
 type Conversation struct {
@@ -177,7 +180,7 @@ func lockConversation(ctx context.Context, tx pgx.Tx, orgID, id uuid.UUID) error
 
 func conversationView(r inboxdb.GetConversationRow) Conversation {
 	return Conversation{ID: r.ID, Channel: r.Channel, NumberID: r.NumberID, BusinessNumber: r.DisplayPhoneNumber, ContactID: r.ContactID,
-		ContactName: r.ContactName, CustomerAddress: "+" + r.ExternalAddress, LeadID: uuidPtr(r.LeadID), Status: r.Status,
+		ContactName: r.ContactName, CustomerAddress: customerAddress(r.ExternalAddress), LeadID: uuidPtr(r.LeadID), Status: r.Status,
 		SnoozedUntil: timePtr(r.SnoozedUntil), AssignedMembershipID: uuidPtr(r.AssignedMembershipID), AssigneeName: textPtr(r.AssigneeName),
 		LastMessageAt: r.LastMessageAt.Time, LastMessagePreview: r.LastMessagePreview, LastMessageDirection: textPtr(r.LastMessageDirection),
 		WindowExpiresAt: windowEnd(r.LastInboundAt), UnreadCount: r.UnreadCount, Version: r.Version}
@@ -222,7 +225,8 @@ func (s *Service) List(ctx context.Context, p authorization.Principal, f ListFil
 			params.ContactID = uuid.NullUUID{UUID: *f.ContactID, Valid: true}
 		}
 		if q := strings.TrimSpace(f.Query); q != "" {
-			params.Q = pgtype.Text{String: q, Valid: true}
+			q = numberQuery(q)
+			params.Q = pgtype.Text{String: escapeLike(validation.Clip(q, 100)), Valid: true}
 		}
 		if page.Cursor != nil {
 			params.AfterAt = pgtype.Timestamptz{Time: page.Cursor.At, Valid: true}
@@ -239,7 +243,7 @@ func (s *Service) List(ctx context.Context, p authorization.Principal, f ListFil
 		}
 		for _, r := range rows {
 			out = append(out, Conversation{ID: r.ID, Channel: r.Channel, NumberID: r.NumberID, BusinessNumber: r.DisplayPhoneNumber,
-				ContactID: r.ContactID, ContactName: r.ContactName, CustomerAddress: "+" + r.ExternalAddress, LeadID: uuidPtr(r.LeadID),
+				ContactID: r.ContactID, ContactName: r.ContactName, CustomerAddress: customerAddress(r.ExternalAddress), LeadID: uuidPtr(r.LeadID),
 				Status: r.Status, SnoozedUntil: timePtr(r.SnoozedUntil), AssignedMembershipID: uuidPtr(r.AssignedMembershipID),
 				AssigneeName: textPtr(r.AssigneeName), LastMessageAt: r.LastMessageAt.Time, LastMessagePreview: r.LastMessagePreview,
 				LastMessageDirection: textPtr(r.LastMessageDirection), WindowExpiresAt: windowEnd(r.LastInboundAt), UnreadCount: r.UnreadCount,
@@ -469,4 +473,38 @@ func mustJSON(v any) []byte {
 		panic(err)
 	}
 	return b
+}
+
+// customerAddress shows the WhatsApp number in E.164, or nothing once erased.
+func customerAddress(a string) string {
+	if erased(a) {
+		return ""
+	}
+	return "+" + a
+}
+
+// escapeLike makes % and _ in a search literal (backslash is LIKE's default
+// escape character).
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}
+
+// numberQuery turns a typed phone number into the stored digits:
+// "+254 711-222 333" and "(0711) 222333" both find 254711222333 (a local
+// leading 0 is dropped). Anything else is returned as typed.
+func numberQuery(q string) string {
+	digits := strings.Map(func(r rune) rune {
+		switch r {
+		case '+', ' ', '-', '(', ')', '.':
+			return -1
+		}
+		return r
+	}, q)
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		return q
+	}
+	if len(digits) > 1 && digits[0] == '0' {
+		digits = digits[1:]
+	}
+	return digits
 }

@@ -1,0 +1,20 @@
+# Cluster add-ons (Kyverno, External Secrets, admission policies). The only
+# project allowed to create cluster-scoped resources.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: Cluster add-ons
+  sourceRepos:
+    - git@github.com:Okemwag/rominopage.git
+    - https://charts.external-secrets.io
+    - https://kyverno.github.io/kyverno
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: kyverno}
+    - {server: https://kubernetes.default.svc, namespace: external-secrets}
+    - {server: https://kubernetes.default.svc, namespace: argocd}
+  clusterResourceWhitelist:
+    - {group: "*", kind: "*"}
+  orphanedResources: {warn: true}

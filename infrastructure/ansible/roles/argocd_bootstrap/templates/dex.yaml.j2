@@ -1,0 +1,9 @@
+connectors:
+  - type: google
+    id: google
+    name: Google
+    config:
+      clientID: {{ argocd_bootstrap_google_client_id }}
+      # Resolved by Argo CD from argocd-secret; never stored in argocd-cm.
+      clientSecret: $dex.google.clientSecret
+      redirectURI: {{ argocd_bootstrap_url }}/api/dex/callback

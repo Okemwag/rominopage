@@ -1,0 +1,132 @@
+---
+# Creates the three database roles (SPEC §34.3) and the per-database grants
+# on Cloud SQL. Cloud SQL has only a private IP, so the SQL runs in a
+# one-off Job inside the cluster with the Cloud SQL Auth Proxy. Passwords
+# come from Secret Manager, live in a temporary Secret, and are deleted
+# with the namespace afterwards.
+- name: Fetch cluster credentials
+  ansible.builtin.command: >-
+    gcloud container clusters get-credentials {{ gke_cluster }}
+    --region {{ gcp_region }} --project {{ gcp_project }}
+  changed_when: false
+
+- name: Read database passwords from Secret Manager
+  ansible.builtin.command: >-
+    gcloud secrets versions access latest --secret salesflow-db-{{ item }}-password --project {{ gcp_project }}
+  loop: [admin, migrator, app, dispatcher]
+  register: db_bootstrap_passwords_raw
+  changed_when: false
+  no_log: true
+
+- name: Map the passwords
+  ansible.builtin.set_fact:
+    db_bootstrap_password: "{{ dict(_names | zip(_values)) }}"
+  vars:
+    _names: "{{ db_bootstrap_passwords_raw.results | map(attribute='item') }}"
+    _values: "{{ db_bootstrap_passwords_raw.results | map(attribute='stdout') }}"
+  no_log: true
+
+- name: Get an access token for the Cloud SQL Admin API
+  ansible.builtin.command: gcloud auth print-access-token
+  register: db_bootstrap_token
+  changed_when: false
+  no_log: true
+
+# Through the API from Ansible itself, so the password never appears on a
+# command line (ps, /proc/*/cmdline).
+- name: Set the Cloud SQL admin (postgres) password
+  ansible.builtin.uri:
+    url: "https://sqladmin.googleapis.com/v1/projects/{{ gcp_project }}/instances/salesflow/users?name=postgres"
+    method: PUT
+    headers: {Authorization: "Bearer {{ db_bootstrap_token.stdout }}"}
+    body_format: json
+    body: {name: postgres, password: "{{ db_bootstrap_password.admin }}"}
+    status_code: 200
+  changed_when: true
+  no_log: true
+
+# The temporary Secret holds every database password: the namespace is
+# removed even when a step fails.
+- name: Run the bootstrap in a temporary namespace
+  block:
+    - name: Create the bootstrap namespace and identity
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          - apiVersion: v1
+            kind: Namespace
+            metadata:
+              name: "{{ db_bootstrap_namespace }}"
+              labels: {pod-security.kubernetes.io/enforce: restricted}
+          - apiVersion: v1
+            kind: ServiceAccount
+            metadata:
+              name: db-bootstrap
+              namespace: "{{ db_bootstrap_namespace }}"
+              annotations:
+                iam.gke.io/gcp-service-account: "salesflow-migrate@{{ gcp_project }}.iam.gserviceaccount.com"
+            automountServiceAccountToken: false
+
+    - name: Store the passwords for the Job
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata: {name: db-passwords, namespace: "{{ db_bootstrap_namespace }}"}
+          type: Opaque
+          stringData:
+            PGPASSWORD: "{{ db_bootstrap_password.admin }}"
+            MIGRATOR_PASSWORD: "{{ db_bootstrap_password.migrator }}"
+            APP_PASSWORD: "{{ db_bootstrap_password.app }}"
+            DISPATCHER_PASSWORD: "{{ db_bootstrap_password.dispatcher }}"
+      no_log: true
+
+    - name: Ship the bootstrap SQL
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata: {name: db-bootstrap-sql, namespace: "{{ db_bootstrap_namespace }}"}
+          data:
+            roles.sql: "{{ lookup('ansible.builtin.file', db_bootstrap_sql_dir ~ '/roles.sql') }}"
+            database.sql: "{{ lookup('ansible.builtin.file', db_bootstrap_sql_dir ~ '/database.sql') }}"
+            run.sh: "{{ lookup('ansible.builtin.template', 'run.sh.j2') }}"
+
+    - name: Run the bootstrap Job
+      kubernetes.core.k8s:
+        state: present
+        wait: true
+        wait_condition: {type: Complete, status: "True"}
+        wait_timeout: 600
+        definition: "{{ lookup('ansible.builtin.template', 'job.yaml.j2') | from_yaml }}"
+      register: db_bootstrap_job
+      ignore_errors: true
+
+    - name: Show the Job's output
+      kubernetes.core.k8s_log:
+        namespace: "{{ db_bootstrap_namespace }}"
+        label_selectors: [job-name=db-bootstrap]
+        container: psql
+      register: db_bootstrap_log
+      changed_when: false
+
+    - name: Print the output
+      ansible.builtin.debug:
+        var: db_bootstrap_log.log_lines
+
+  always:
+    - name: Remove the namespace (and the passwords with it)
+      kubernetes.core.k8s:
+        state: absent
+        kind: Namespace
+        name: "{{ db_bootstrap_namespace }}"
+        wait: true
+
+- name: Fail if the bootstrap failed
+  ansible.builtin.fail:
+    msg: >-
+      Database bootstrap failed (see the output above). If CREATE ROLE ... BYPASSRLS was refused,
+      Cloud SQL's admin can't grant BYPASSRLS: follow docs/runbooks/bootstrap.md ("Dispatcher role").
+  when: db_bootstrap_job is failed

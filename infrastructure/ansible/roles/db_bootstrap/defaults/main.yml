@@ -1,0 +1,6 @@
+---
+db_bootstrap_namespace: salesflow-bootstrap
+db_bootstrap_instance: "{{ gcp_project }}:{{ gcp_region }}:salesflow"
+db_bootstrap_psql_image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+db_bootstrap_proxy_image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.24.0@sha256:ebc23580c7bedd79648a0d678d3cf1d37d51acb6ae4cebc922fdce288ad6bd4d
+db_bootstrap_sql_dir: "{{ playbook_dir }}/../../database"

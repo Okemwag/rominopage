@@ -38,6 +38,14 @@ type fakeCloud struct {
 	// next send outcome: "" ok, "invalid", "server", "throttle_once"
 	mode    string
 	revoked bool
+	// promoApproved flips the second template's status (a Meta review).
+	promoApproved bool
+}
+
+func (f *fakeCloud) approvePromo() {
+	f.mu.Lock()
+	f.promoApproved = true
+	f.mu.Unlock()
 }
 
 func (f *fakeCloud) sends() []map[string]any {
@@ -88,7 +96,7 @@ func (f *fakeCloud) handler(t *testing.T) http.Handler {
 			write(200, map[string]any{"data": []map[string]any{
 				{"id": "t-1", "name": "viewing_reminder", "language": "en", "category": "UTILITY", "status": "APPROVED",
 					"components": []map[string]any{{"type": "BODY", "text": "Hi {{1}}, your viewing is on {{2}}."}}},
-				{"id": "t-2", "name": "december_promo", "language": "en", "category": "MARKETING", "status": "PENDING",
+				{"id": "t-2", "name": "december_promo", "language": "en", "category": "MARKETING", "status": map[bool]string{false: "PENDING", true: "APPROVED"}[f.promoApproved],
 					"components": []map[string]any{{"type": "BODY", "text": "Offers!"}}},
 			}})
 		case path == "/"+waNumber+"/media":
@@ -103,6 +111,9 @@ func (f *fakeCloud) handler(t *testing.T) http.Handler {
 				return
 			case "server":
 				write(500, map[string]any{"error": map[string]any{"message": "Something went wrong", "code": 131000}})
+				return
+			case "throttle_always":
+				write(429, map[string]any{"error": map[string]any{"message": "Rate limit hit", "code": 130429}})
 				return
 			case "throttle_once":
 				f.mode = ""
@@ -568,6 +579,7 @@ func openStream(t *testing.T, c *client, path, lastID string) <-chan sseEvent {
 	}
 	out := make(chan sseEvent, 100)
 	go func() {
+		defer close(out) // the server ended the stream
 		defer res.Body.Close()
 		sc := bufio.NewScanner(res.Body)
 		var ev sseEvent
@@ -594,7 +606,10 @@ func expectEvent(t *testing.T, ch <-chan sseEvent, typ string) sseEvent {
 	timeout := time.After(10 * time.Second)
 	for {
 		select {
-		case ev := <-ch:
+		case ev, ok := <-ch:
+			if !ok {
+				t.Fatalf("stream ended before a %s event", typ)
+			}
 			if ev.Type == typ {
 				return ev
 			}
@@ -607,9 +622,28 @@ func expectEvent(t *testing.T, ch <-chan sseEvent, typ string) sseEvent {
 func expectNoEvent(t *testing.T, ch <-chan sseEvent, wait time.Duration) {
 	t.Helper()
 	select {
-	case ev := <-ch:
+	case ev, ok := <-ch:
+		if !ok {
+			t.Fatal("stream ended")
+		}
 		t.Fatalf("unexpected event %v", ev)
 	case <-time.After(wait):
+	}
+}
+
+// expectStreamEnd waits for the server to close a stream.
+func expectStreamEnd(t *testing.T, ch <-chan sseEvent, within time.Duration, why string) {
+	t.Helper()
+	timeout := time.After(within)
+	for {
+		select {
+		case _, ok := <-ch:
+			if !ok {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("stream still open: %s", why)
+		}
 	}
 }
 

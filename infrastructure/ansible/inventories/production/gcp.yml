@@ -1,0 +1,14 @@
+# Compute Engine hosts of the salesflow-production project, grouped by their
+# "role" label. Authenticates with Application Default Credentials
+# (gcloud auth application-default login); no key files.
+plugin: google.cloud.gcp_compute
+projects: [salesflow-production]
+auth_kind: application
+filters:
+  - labels.app = salesflow
+keyed_groups:
+  - {key: labels.role, prefix: "", separator: ""}
+hostnames: [name]
+compose:
+  ansible_host: name
+  gcp_zone: zone

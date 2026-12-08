@@ -1,0 +1,6 @@
+---
+profile: production
+offline: true
+exclude_paths:
+  - .collections/
+  - inventories/*/gcp.yml

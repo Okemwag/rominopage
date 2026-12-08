@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: salesflow-staging
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: salesflow
+  source:
+    repoURL: git@github.com:Okemwag/rominopage.git
+    targetRevision: main
+    path: infrastructure/k8s/overlays/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: salesflow
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [PruneLast=true, ApplyOutOfSyncOnly=true]
+    retry: {limit: 5, backoff: {duration: 30s, factor: 2, maxDuration: 10m}}
+  ignoreDifferences:
+    # HPAs own the replica count.
+    - {group: apps, kind: Deployment, jsonPointers: [/spec/replicas]}

@@ -16,9 +16,16 @@ type Querier interface {
 	// The number to message a contact on: a WhatsApp identity first, else a phone.
 	ContactAddress(ctx context.Context, arg ContactAddressParams) (string, error)
 	ConversationByAddress(ctx context.Context, arg ConversationByAddressParams) (Conversation, error)
+	// Stored attachments of these conversations, deleted on erasure.
+	ConversationMediaKeys(ctx context.Context, arg ConversationMediaKeysParams) ([]string, error)
 	DeactivateNumbers(ctx context.Context, arg DeactivateNumbersParams) error
 	// Templates deleted on Meta's side since the last sync.
 	DisableMissingTemplates(ctx context.Context, arg DisableMissingTemplatesParams) error
+	// Unsent messages fail instead of going out to an erased number.
+	EraseConversationMessages(ctx context.Context, arg EraseConversationMessagesParams) error
+	// Notifications quote the customer's number and message.
+	EraseConversationNotifications(ctx context.Context, arg EraseConversationNotificationsParams) error
+	EraseConversations(ctx context.Context, arg EraseConversationsParams) error
 	GetConversation(ctx context.Context, arg GetConversationParams) (GetConversationRow, error)
 	GetMessage(ctx context.Context, arg GetMessageParams) (Message, error)
 	GetNumber(ctx context.Context, arg GetNumberParams) (WhatsappNumber, error)
@@ -33,6 +40,10 @@ type Querier interface {
 	ListMessages(ctx context.Context, arg ListMessagesParams) ([]ListMessagesRow, error)
 	ListNumbers(ctx context.Context, organizationID uuid.UUID) ([]WhatsappNumber, error)
 	ListTemplates(ctx context.Context, arg ListTemplatesParams) ([]MessageTemplate, error)
+	// Erasure locks the contact's conversations first, so no inbound message
+	// or download lands between collecting and scrubbing. It includes contacts
+	// merged into this one before merges moved conversations.
+	LockContactConversations(ctx context.Context, arg LockContactConversationsParams) ([]uuid.UUID, error)
 	LockConversation(ctx context.Context, arg LockConversationParams) (Conversation, error)
 	LockMessage(ctx context.Context, arg LockMessageParams) (Message, error)
 	MarkConversationRead(ctx context.Context, arg MarkConversationReadParams) (Conversation, error)
@@ -40,6 +51,7 @@ type Querier interface {
 	MessageByProviderID(ctx context.Context, arg MessageByProviderIDParams) (Message, error)
 	NumberByPhoneID(ctx context.Context, arg NumberByPhoneIDParams) (WhatsappNumber, error)
 	OpenLeadForContact(ctx context.Context, arg OpenLeadForContactParams) (OpenLeadForContactRow, error)
+	PurgeProviderData(ctx context.Context) (int64, error)
 	PurgeStreamEvents(ctx context.Context, pBefore pgtype.Timestamptz) (int64, error)
 	// A customer message: reopens the thread, restarts the service window.
 	// A late, older message doesn't replace the preview of a newer one.
@@ -47,7 +59,8 @@ type Querier interface {
 	RecordOutbound(ctx context.Context, arg RecordOutboundParams) (Conversation, error)
 	SetConversationLead(ctx context.Context, arg SetConversationLeadParams) error
 	SetConversationStatus(ctx context.Context, arg SetConversationStatusParams) (Conversation, error)
-	SetMessageMedia(ctx context.Context, arg SetMessageMediaParams) error
+	// Erased messages (media_status cleared) never get an attachment back.
+	SetMessageMedia(ctx context.Context, arg SetMessageMediaParams) (int64, error)
 	SetMessageStatus(ctx context.Context, arg SetMessageStatusParams) (Message, error)
 	StreamEventsAfter(ctx context.Context, arg StreamEventsAfterParams) ([]StreamEventsAfterRow, error)
 	UnreadCounts(ctx context.Context, arg UnreadCountsParams) (UnreadCountsRow, error)

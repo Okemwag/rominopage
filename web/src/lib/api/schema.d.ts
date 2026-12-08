@@ -1268,7 +1268,7 @@ export interface paths {
         };
         /**
          * Live updates (server-sent events)
-         * @description A `text/event-stream` of invalidation hints for what the member may see: `conversation.updated`, `message.created`, `message.updated` and `notification.created`. Each event's `data` is JSON `{type, resource_type, resource_id, data, at}` with IDs only, never message content; refetch the resource. Reconnect with `Last-Event-ID` (or `?last_event_id=`) to replay up to an hour of missed events. A comment heartbeat arrives every 25 s, and the stream ends when the caller loses access.
+         * @description A `text/event-stream` of invalidation hints for what the member may see: `conversation.updated`, `message.created`, `message.updated` and `notification.created`. Each event's `data` is JSON `{type, resource_type, resource_id, data, at}` with IDs only, never message content; refetch the resource. Reconnect with `Last-Event-ID` (or `?last_event_id=`) to replay up to an hour of missed events. A comment heartbeat arrives every 25 s, and the stream ends when the caller signs out or loses access. A member can hold 10 open streams per API server; more are refused with 429.
          */
         get: operations["streamEvents"];
         put?: never;
@@ -7052,6 +7052,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

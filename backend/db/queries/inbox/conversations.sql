@@ -17,7 +17,7 @@ WHERE c.organization_id = @organization_id
   AND (NOT @unassigned::boolean OR c.assigned_membership_id IS NULL)
   AND (NOT @unread::boolean OR c.unread_count > 0)
   AND (sqlc.narg('contact_id')::uuid IS NULL OR c.contact_id = sqlc.narg('contact_id')::uuid)
-  AND (sqlc.narg('q')::text IS NULL OR ct.display_name ILIKE '%' || sqlc.narg('q')::text || '%' OR c.external_address LIKE '%' || sqlc.narg('q')::text || '%')
+  AND (sqlc.narg('q')::text IS NULL OR ct.display_name ILIKE '%' || sqlc.narg('q')::text || '%' OR (c.external_address LIKE '%' || sqlc.narg('q')::text || '%' AND c.external_address NOT LIKE 'erased:%'))
   AND (sqlc.narg('after_at')::timestamptz IS NULL
        OR (c.last_message_at, c.id) < (sqlc.narg('after_at')::timestamptz, sqlc.narg('after_id')::uuid))
 ORDER BY c.last_message_at DESC, c.id DESC
@@ -100,3 +100,24 @@ SELECT normalized_value FROM contact_identities
 WHERE organization_id = $1 AND contact_id = $2 AND identity_type IN ('whatsapp', 'phone')
 ORDER BY (identity_type = 'whatsapp') DESC, is_primary DESC, created_at
 LIMIT 1;
+
+-- name: EraseConversations :exec
+UPDATE conversations SET external_address = 'erased:' || id::text, last_message_preview = '[erased]',
+    version = version + 1, updated_at = now()
+WHERE organization_id = @organization_id AND id = ANY(@ids::uuid[]);
+
+-- name: EraseConversationNotifications :exec
+-- Notifications quote the customer's number and message.
+UPDATE notifications SET title = 'WhatsApp conversation', body = '[erased]'
+WHERE organization_id = @organization_id AND entity_type = 'conversation' AND entity_id = ANY(@ids::uuid[]);
+
+-- name: LockContactConversations :many
+-- Erasure locks the contact's conversations first, so no inbound message
+-- or download lands between collecting and scrubbing. It includes contacts
+-- merged into this one before merges moved conversations.
+SELECT c.id FROM conversations c
+WHERE c.organization_id = @organization_id
+  AND (c.contact_id = @contact_id OR c.contact_id IN (
+      SELECT h.merged_contact_id FROM contact_merge_history h
+      WHERE h.organization_id = @organization_id AND h.surviving_contact_id = @contact_id))
+ORDER BY c.id FOR UPDATE;

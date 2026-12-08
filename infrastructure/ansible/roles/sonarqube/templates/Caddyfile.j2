@@ -1,0 +1,11 @@
+# Managed by Ansible. Automatic HTTPS (Let's Encrypt) for {{ sonarqube_domain }}.
+{{ sonarqube_domain }} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy sonarqube:9000
+}

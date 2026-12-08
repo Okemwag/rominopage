@@ -50,6 +50,8 @@ Status: accepted (2026-12-08). Implements SPEC §2 (M06, M07), §8, §9, §10 an
    - Events are cache-invalidation hints (`conversation.updated`, `message.created`, `message.updated`, `notification.created`). Rows older than a day are purged by a scheduled job; replay covers the last hour. Each insert takes a per-organization transaction lock, so sequence numbers commit in order and a stream never skips one.
    - The stream route sits outside the request-timeout group. The web proxy streams it without a timeout.
 
+10. **Retention and erasure** (added with migration 00014). Message content lives only in tenant tables. Jobs refer to stored webhooks and messages by ID; stored webhooks are deleted after 7 days, the longest Meta redelivers. Erasing a contact blanks their messages' text and template values, deletes their attachments, and replaces the conversation's number with `erased:<id>`. The row stays for reporting, and a later message from that number starts a new conversation.
+
 ## Consequences
 
 - New optional environment variables: `META_WHATSAPP_CONFIG_ID` (Embedded Signup), `S3_ENDPOINT`, `S3_BUCKET`. Development needs none of them.

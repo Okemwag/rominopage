@@ -1,0 +1,53 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: salesflow
+labels:
+  - pairs: {app.kubernetes.io/managed-by: argocd}
+resources:
+  - namespace.yaml
+  - serviceaccounts.yaml
+  - external-secrets.yaml
+  - migrate.yaml
+  - scheduler.yaml
+  - worker.yaml
+  - api.yaml
+  - web.yaml
+  - scaling.yaml
+  - network-policies.yaml
+  - gateway.yaml
+# Non-secret configuration: only variables the code reads
+# (backend/internal/platform/config). Generated, so a change rolls the pods.
+# Generated ConfigMaps exist before the migrate hook (wave 0) that reads them.
+generatorOptions:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+configMapGenerator:
+  - name: backend-config
+    literals:
+      - APP_ENV=production
+      - HTTP_ADDR=:8080
+      - WEB_ORIGINS=https://app.example.invalid
+      # Behind Google's load balancer (clientIP in the router).
+      - TRUST_PROXY_HEADERS=true
+      - COOKIE_SECURE=true
+      # Cloud Storage through its S3-compatible XML API (HMAC key in app-env).
+      - S3_ENDPOINT=https://storage.googleapis.com
+      - S3_BUCKET=BUCKET_NAME
+      - AWS_REGION=auto
+  # Cloud SQL Auth Proxy sidecar settings (CSQL_PROXY_* env).
+  - name: cloudsql-proxy
+    literals:
+      - CSQL_PROXY_INSTANCE_CONNECTION_NAME=PROJECT_ID:REGION:INSTANCE
+      - CSQL_PROXY_PRIVATE_IP=true
+      - CSQL_PROXY_PORT=5432
+      - CSQL_PROXY_ADDRESS=127.0.0.1
+      - CSQL_PROXY_STRUCTURED_LOGS=true
+      - CSQL_PROXY_HEALTH_CHECK=true
+      - CSQL_PROXY_HTTP_ADDRESS=0.0.0.0
+      - CSQL_PROXY_HTTP_PORT=9801
+      # Lets the migrate Job's sidecar end cleanly.
+      - CSQL_PROXY_EXIT_ZERO_ON_SIGTERM=true
+      - CSQL_PROXY_MAX_SIGTERM_DELAY=30s
+  - name: web-config
+    literals:
+      - CRM_API_URL=http://api:8080

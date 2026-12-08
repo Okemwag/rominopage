@@ -1,0 +1,9 @@
+---
+# Order matters: the database exists before Argo CD's first sync runs the
+# migrations. SonarQube is independent.
+- name: Database
+  ansible.builtin.import_playbook: database.yml
+- name: Cluster
+  ansible.builtin.import_playbook: cluster.yml
+- name: SonarQube
+  ansible.builtin.import_playbook: sonarqube.yml

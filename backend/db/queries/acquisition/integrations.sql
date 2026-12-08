@@ -94,3 +94,7 @@ SELECT lead_id FROM lead_external_refs WHERE organization_id = $1 AND provider =
 INSERT INTO lead_external_refs (organization_id, provider, external_id, lead_id)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT DO NOTHING;
+
+-- name: WebhookPayload :one
+-- Read by tenant jobs that refer to a stored webhook instead of copying it.
+SELECT payload FROM webhook_inbox WHERE id = $1 AND provider = $2;

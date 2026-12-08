@@ -1,5 +1,7 @@
 import { apiBaseURL } from "@/lib/api/server";
 import type { NextRequest } from "next/server";
+import { trustedForwardedFor } from "@/lib/forwarded-for";
+import { readLimited } from "@/lib/read-limited";
 
 /**
  * Same-origin proxy to the Go API: the browser calls /api/v1/*, so the
@@ -41,13 +43,22 @@ async function proxy(request: NextRequest, { params }: { params: Promise<{ path:
         const value = request.headers.get(name);
         if (value) headers.set(name, value);
     }
-    // Only the right-most X-Forwarded-For entry is added by our own edge (load
-    // balancer); earlier entries are whatever the client sent and could be used
-    // to dodge per-IP rate limits or spoof session IPs.
-    const clientIP = request.headers.get("x-forwarded-for")?.split(",").pop()?.trim();
-    if (clientIP) headers.set("x-forwarded-for", clientIP);
+    // Google's load balancer appends "<client>, <load balancer>"; anything
+    // further left is whatever the client sent (and could dodge per-IP rate
+    // limits). Forward just the last two entries; the API reads the client
+    // from the same position.
+    const forwarded = trustedForwardedFor(request.headers.get("x-forwarded-for"));
+    if (forwarded) headers.set("x-forwarded-for", forwarded);
 
     const hasBody = request.method !== "GET" && request.method !== "HEAD";
+    // Content-Length can be absent (chunked uploads), so count while reading.
+    let requestBody: Uint8Array<ArrayBuffer> | undefined;
+    if (hasBody) {
+        const read = await readLimited(request.body, MAX_BODY_BYTES);
+        if (read === "too_large") return problem(413, "PAYLOAD_TOO_LARGE", "Request too large", "The request body is too large.");
+        if (read === "aborted") return problem(400, "VALIDATION_ERROR", "Upload interrupted", "The request body ended before it was complete.");
+        requestBody = read;
+    }
     // Streams live as long as the browser keeps them open; everything else
     // gets a deadline.
     const stream = isStream(request.method, path);
@@ -56,7 +67,7 @@ async function proxy(request: NextRequest, { params }: { params: Promise<{ path:
         upstream = await fetch(target, {
             method: request.method,
             headers,
-            body: hasBody ? await request.arrayBuffer() : undefined,
+            body: requestBody,
             redirect: "manual",
             cache: "no-store",
             signal: stream ? request.signal : AbortSignal.timeout(30_000),

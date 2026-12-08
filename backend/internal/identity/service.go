@@ -244,6 +244,22 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Authenticated
 	return Authenticated{UserID: row.UserID, SessionID: row.ID}, nil
 }
 
+// SessionActive reports whether a session is still usable: not revoked or
+// expired, and its user still active. Long-lived requests (event streams)
+// check it periodically, since they authenticated only once.
+func (s *Service) SessionActive(ctx context.Context, userID, sessionID uuid.UUID) (bool, error) {
+	var ok bool
+	err := database.InUserTx(ctx, s.pool, userID, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'
+			FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1 AND s.user_id = $2`, sessionID, userID).Scan(&ok)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return ok, err
+}
+
 func (s *Service) Logout(ctx context.Context, a Authenticated) error {
 	return database.InUserTx(ctx, s.pool, a.UserID, func(tx pgx.Tx) error {
 		if _, err := identitydb.New(tx).RevokeSession(ctx, identitydb.RevokeSessionParams{ID: a.SessionID, UserID: a.UserID}); err != nil {

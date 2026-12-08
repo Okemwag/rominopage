@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -66,9 +67,9 @@ type Options struct {
 func NewRouter(opts Options) http.Handler {
 	router := chi.NewRouter()
 	if opts.TrustProxyHeaders {
-		// Only behind a proxy that overwrites X-Forwarded-For; otherwise
-		// clients could choose their own rate-limit key.
-		router.Use(chimw.RealIP)
+		// Only behind Google's load balancer (or the web proxy, which forwards
+		// its last two entries); otherwise clients choose their rate-limit key.
+		router.Use(clientIP)
 	}
 	router.Use(chimw.RequestID, mw.EchoRequestID, requestinfo.Middleware, mw.Recover(opts.Log), mw.AccessLog(opts.Log), mw.SecurityHeaders)
 	router.NotFound(notFound)
@@ -193,4 +194,30 @@ func unlessExternal(m func(http.Handler) http.Handler) func(http.Handler) http.H
 			wrapped.ServeHTTP(w, r)
 		})
 	}
+}
+
+// clientIP sets RemoteAddr from X-Forwarded-For as Google Cloud load
+// balancers write it: "<anything the client sent>, <client>, <load balancer>".
+// Entries left of the client are client-controlled, so the second from the
+// right is used. A single entry can't have come from the load balancer, so it
+// is ignored. Repeated header lines are joined in order before parsing.
+func clientIP(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ip := forwardedClient(strings.Join(r.Header.Values("X-Forwarded-For"), ",")); ip != "" {
+			r.RemoteAddr = ip
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func forwardedClient(xff string) string {
+	parts := strings.Split(xff, ",")
+	if len(parts) < 2 {
+		return ""
+	}
+	ip := strings.TrimSpace(parts[len(parts)-2])
+	if net.ParseIP(ip) == nil {
+		return ""
+	}
+	return ip
 }

@@ -7,9 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Okemwag/rominopage/backend/db/generated/acquisitiondb"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Okemwag/rominopage/backend/internal/conversation"
 	"github.com/Okemwag/rominopage/backend/internal/integration"
@@ -113,23 +118,27 @@ type rawStatus struct {
 type payload struct {
 	Object string `json:"object"`
 	Entry  []struct {
-		Changes []struct {
-			Field string `json:"field"`
-			Value struct {
-				Metadata struct {
-					PhoneNumberID string `json:"phone_number_id"`
-				} `json:"metadata"`
-				Contacts []struct {
-					WaID    string `json:"wa_id"`
-					Profile struct {
-						Name string `json:"name"`
-					} `json:"profile"`
-				} `json:"contacts"`
-				Messages []rawMessage `json:"messages"`
-				Statuses []rawStatus  `json:"statuses"`
-			} `json:"value"`
-		} `json:"changes"`
+		// The WhatsApp Business Account ID.
+		ID      string      `json:"id"`
+		Changes []rawChange `json:"changes"`
 	} `json:"entry"`
+}
+
+type rawChange struct {
+	Field string `json:"field"`
+	Value struct {
+		Metadata struct {
+			PhoneNumberID string `json:"phone_number_id"`
+		} `json:"metadata"`
+		Contacts []struct {
+			WaID    string `json:"wa_id"`
+			Profile struct {
+				Name string `json:"name"`
+			} `json:"profile"`
+		} `json:"contacts"`
+		Messages []rawMessage `json:"messages"`
+		Statuses []rawStatus  `json:"statuses"`
+	} `json:"value"`
 }
 
 func unix(s string) time.Time {
@@ -140,51 +149,107 @@ func unix(s string) time.Time {
 	return time.Unix(n, 0).UTC()
 }
 
-// Process routes each change to the organizations owning the number.
-func (p WebhookProvider) Process(ctx context.Context, tx pgx.Tx, ins jobs.Inserter, body []byte) error {
+// change is one "messages" change of a webhook, in the inbox's terms.
+type change struct {
+	PhoneNumberID string
+	Messages      []conversation.InboundMessage
+	Statuses      []conversation.StatusUpdate
+}
+
+// changes lists every change of a payload in order; position i is the
+// reference inbound jobs use. Changes the inbox doesn't use stay as zero
+// values so positions don't shift.
+func changes(body []byte) ([]change, error) {
 	var pl payload
 	if err := json.Unmarshal(body, &pl); err != nil {
-		return river.JobCancel(fmt.Errorf("whatsapp webhook: %w", err))
+		return nil, err
 	}
+	var out []change
 	if pl.Object != "whatsapp_business_account" {
-		return nil
+		return out, nil
 	}
 	for _, e := range pl.Entry {
 		for _, c := range e.Changes {
 			v := c.Value
 			if c.Field != "messages" || v.Metadata.PhoneNumberID == "" || (len(v.Messages) == 0 && len(v.Statuses) == 0) {
+				out = append(out, change{})
 				continue
 			}
 			names := map[string]string{}
 			for _, ct := range v.Contacts {
 				names[ct.WaID] = ct.Profile.Name
 			}
-			args := conversation.InboundArgs{PhoneNumberID: v.Metadata.PhoneNumberID}
+			ch := change{PhoneNumberID: v.Metadata.PhoneNumberID}
 			for _, m := range v.Messages {
-				args.Messages = append(args.Messages, translate(m, names[m.From]))
+				ch.Messages = append(ch.Messages, translate(m, names[m.From]))
 			}
 			for _, s := range v.Statuses {
 				st := conversation.StatusUpdate{ProviderID: s.ID, Status: s.Status, Timestamp: unix(s.Timestamp)}
 				if len(s.Errors) > 0 {
 					st.ErrorCode = strconv.Itoa(s.Errors[0].Code)
+					st.ErrorClass = receiptClass(s.Errors[0].Code)
 					st.ErrorDetail = firstNonEmpty(s.Errors[0].ErrorData.Details, s.Errors[0].Message, s.Errors[0].Title)
 				}
-				args.Statuses = append(args.Statuses, st)
+				ch.Statuses = append(ch.Statuses, st)
 			}
-			routes, err := integration.RouteOrgs(ctx, tx, provider, v.Metadata.PhoneNumberID)
-			if err != nil {
+			out = append(out, ch)
+		}
+	}
+	return out, nil
+}
+
+// Process routes each change to the organizations owning the number. The
+// jobs carry only a reference to the stored webhook: message text and
+// phone numbers stay out of job arguments.
+func (p WebhookProvider) Process(ctx context.Context, tx pgx.Tx, ins jobs.Inserter, inboxID uuid.UUID, body []byte) error {
+	list, err := changes(body)
+	if err != nil {
+		return river.JobCancel(fmt.Errorf("whatsapp webhook: %w", err))
+	}
+	if err := syncOnTemplateChange(ctx, tx, ins, body); err != nil {
+		return err
+	}
+	for i, ch := range list {
+		if ch.PhoneNumberID == "" {
+			continue
+		}
+		routes, err := integration.RouteOrgs(ctx, tx, provider, ch.PhoneNumberID)
+		if err != nil {
+			return err
+		}
+		for _, r := range routes {
+			a := conversation.InboundArgs{OrganizationID: r.OrganizationID, InboxID: inboxID, Change: i}
+			if _, err := ins.InsertTx(ctx, tx, a, nil); err != nil {
 				return err
-			}
-			for _, r := range routes {
-				a := args
-				a.OrganizationID = r.OrganizationID
-				if _, err := ins.InsertTx(ctx, tx, a, nil); err != nil {
-					return err
-				}
 			}
 		}
 	}
 	return nil
+}
+
+// InboundSource reads an inbound job's change back from the stored webhook.
+type InboundSource struct {
+	Pool *pgxpool.Pool
+}
+
+func (s InboundSource) Load(ctx context.Context, a conversation.InboundArgs) (conversation.InboundChange, error) {
+	body, err := acquisitiondb.New(s.Pool).WebhookPayload(ctx, acquisitiondb.WebhookPayloadParams{ID: a.InboxID, Provider: provider})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Purged (kept 7 days): nothing left to process.
+		return conversation.InboundChange{}, river.JobCancel(fmt.Errorf("whatsapp webhook %s no longer stored", a.InboxID))
+	}
+	if err != nil {
+		return conversation.InboundChange{}, err
+	}
+	list, err := changes(body)
+	if err != nil {
+		return conversation.InboundChange{}, river.JobCancel(err)
+	}
+	if a.Change < 0 || a.Change >= len(list) || list[a.Change].PhoneNumberID == "" {
+		return conversation.InboundChange{}, river.JobCancel(fmt.Errorf("whatsapp webhook %s has no change %d", a.InboxID, a.Change))
+	}
+	ch := list[a.Change]
+	return conversation.InboundChange{PhoneNumberID: ch.PhoneNumberID, Messages: ch.Messages, Statuses: ch.Statuses}, nil
 }
 
 // translate turns a Cloud API message into the inbox's provider-neutral form.
@@ -239,4 +304,41 @@ func translate(m rawMessage, profileName string) conversation.InboundMessage {
 		in.Text = "Shared contact: " + strings.Join(names, ", ")
 	}
 	return in
+}
+
+// receiptClass classifies the error code of a failed delivery receipt with
+// the same rules as a refused send (a receipt has no HTTP status).
+func receiptClass(code int) conversation.Class {
+	return classify(&meta.Error{Code: code}).Class
+}
+
+// templateFields are account changes that alter what templates can be sent.
+var templateFields = map[string]bool{
+	"message_template_status_update": true, "message_template_quality_update": true, "template_category_update": true,
+}
+
+// syncOnTemplateChange refreshes the templates of the workspace owning the
+// account when Meta reports a template change (the event itself is only a
+// trigger; the sync reads the authoritative list).
+func syncOnTemplateChange(ctx context.Context, tx pgx.Tx, ins jobs.Inserter, body []byte) error {
+	var pl payload
+	if err := json.Unmarshal(body, &pl); err != nil || pl.Object != "whatsapp_business_account" {
+		return nil
+	}
+	for _, e := range pl.Entry {
+		if e.ID == "" || !slices.ContainsFunc(e.Changes, func(c rawChange) bool { return templateFields[c.Field] }) {
+			continue
+		}
+		routes, err := integration.RouteOrgs(ctx, tx, provider, wabaRoute(e.ID))
+		if err != nil {
+			return err
+		}
+		for _, r := range routes {
+			args, opts := syncSoon(r.OrganizationID, time.Now())
+			if _, err := ins.InsertTx(ctx, tx, args, opts); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

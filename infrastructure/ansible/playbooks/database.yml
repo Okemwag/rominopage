@@ -1,0 +1,7 @@
+---
+- name: Create the Cloud SQL roles, extensions and grants
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - db_bootstrap

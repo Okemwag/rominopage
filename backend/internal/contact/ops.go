@@ -354,6 +354,8 @@ func (s *Service) Merge(ctx context.Context, p authorization.Principal, in Merge
 			"UPDATE appointments SET contact_id = $3, updated_at = now() WHERE organization_id = $1 AND contact_id = $2",
 			"UPDATE notes SET entity_id = $3 WHERE organization_id = $1 AND entity_type = 'contact' AND entity_id = $2",
 			"UPDATE activities SET contact_id = $3 WHERE organization_id = $1 AND contact_id = $2",
+			// WhatsApp threads follow the person (and their erasure).
+			"UPDATE conversations SET contact_id = $3, version = version + 1, updated_at = now() WHERE organization_id = $1 AND contact_id = $2",
 			// Consent history is immutable, so it is copied with provenance.
 			`INSERT INTO consent_records (id, organization_id, contact_id, channel, purpose, lawful_basis, status, source, evidence, policy_version, recorded_by, captured_at)
 			 SELECT gen_random_uuid(), organization_id, $3, channel, purpose, lawful_basis, status, source,
@@ -463,7 +465,8 @@ func (s *Service) ExportData(ctx context.Context, p authorization.Principal, con
 }
 
 // Erase anonymizes a contact for a deletion request: personal fields,
-// identities, tags and notes are removed; the record ID stays so linked deals
+// identities, tags, notes, form answers and (through hooks) WhatsApp
+// messages and attachments are removed; the record ID stays so linked deals
 // and financial history remain consistent.
 func (s *Service) Erase(ctx context.Context, p authorization.Principal, contactID uuid.UUID) error {
 	if err := p.Require(authorization.ContactDelete); err != nil {
@@ -485,8 +488,19 @@ func (s *Service) Erase(ctx context.Context, p authorization.Principal, contactI
 			"UPDATE notes SET body = '[erased]', deleted_at = COALESCE(deleted_at, now()), updated_at = now() WHERE organization_id = $1 AND entity_type = 'contact' AND entity_id = $2",
 			// Merge snapshots copy the merged contact's details.
 			`UPDATE contact_merge_history SET snapshot = '{"erased": true}'::jsonb WHERE organization_id = $1 AND (merged_contact_id = $2 OR surviving_contact_id = $2)`,
+			// Raw website form answers and where they were sent from.
+			"UPDATE form_submissions SET data = '{}'::jsonb, page_url = NULL, referrer = NULL, ip_hash = NULL WHERE organization_id = $1 AND contact_id = $2",
+			// Lead notifications quote the lead's title, which names the person.
+			`UPDATE notifications SET title = 'Lead update', body = '[erased]'
+			 WHERE organization_id = $1 AND entity_type = 'lead'
+			   AND entity_id IN (SELECT id FROM leads WHERE organization_id = $1 AND contact_id = $2)`,
 		} {
 			if _, err := tx.Exec(ctx, stmt, p.OrganizationID, contactID); err != nil {
+				return err
+			}
+		}
+		for _, hook := range s.eraseHooks {
+			if err := hook(ctx, tx, p.OrganizationID, contactID); err != nil {
 				return err
 			}
 		}

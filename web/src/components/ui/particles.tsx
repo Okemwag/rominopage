@@ -130,12 +130,12 @@ const Particles: React.FC<ParticlesProps> = ({
         initCanvas();
     }, [refresh]);
 
-    const initCanvas = () => {
+    function initCanvas() {
         resizeCanvas();
         drawParticles();
-    };
+    }
 
-    const onMouseMove = () => {
+    function onMouseMove() {
         if (canvasRef.current) {
             const rect = canvasRef.current.getBoundingClientRect();
             const { w, h } = canvasSize.current;
@@ -147,9 +147,9 @@ const Particles: React.FC<ParticlesProps> = ({
                 mouse.current.y = y;
             }
         }
-    };
+    }
 
-    const resizeCanvas = () => {
+    function resizeCanvas() {
         if (canvasContainerRef.current && canvasRef.current && context.current) {
             canvasSize.current.w = canvasContainerRef.current.offsetWidth;
             canvasSize.current.h = canvasContainerRef.current.offsetHeight;
@@ -167,9 +167,9 @@ const Particles: React.FC<ParticlesProps> = ({
                 drawCircle(circle);
             }
         }
-    };
+    }
 
-    const circleParams = (): Circle => {
+    function circleParams(): Circle {
         const x = Math.floor(Math.random() * canvasSize.current.w);
         const y = Math.floor(Math.random() * canvasSize.current.h);
         const translateX = 0;
@@ -192,11 +192,11 @@ const Particles: React.FC<ParticlesProps> = ({
             dy,
             magnetism,
         };
-    };
+    }
 
     const rgb = hexToRgb(color);
 
-    const drawCircle = (circle: Circle, update = false) => {
+    function drawCircle(circle: Circle, update = false) {
         if (context.current) {
             const { x, y, translateX, translateY, size, alpha } = circle;
             context.current.translate(translateX, translateY);
@@ -210,9 +210,9 @@ const Particles: React.FC<ParticlesProps> = ({
                 circles.current.push(circle);
             }
         }
-    };
+    }
 
-    const clearContext = () => {
+    function clearContext() {
         if (context.current) {
             context.current.clearRect(
                 0,
@@ -221,30 +221,30 @@ const Particles: React.FC<ParticlesProps> = ({
                 canvasSize.current.h,
             );
         }
-    };
+    }
 
-    const drawParticles = () => {
+    function drawParticles() {
         clearContext();
         const particleCount = quantity;
         for (let i = 0; i < particleCount; i++) {
             const circle = circleParams();
             drawCircle(circle);
         }
-    };
+    }
 
-    const remapValue = (
+    function remapValue(
         value: number,
         start1: number,
         end1: number,
         start2: number,
         end2: number,
-    ): number => {
+    ): number {
         const remapped =
             ((value - start1) * (end2 - start2)) / (end1 - start1) + start2;
         return remapped > 0 ? remapped : 0;
-    };
+    }
 
-    const animate = () => {
+    function animate() {
         clearContext();
         circles.current.forEach((circle: Circle, i: number) => {
             // Handle the alpha value
@@ -292,7 +292,7 @@ const Particles: React.FC<ParticlesProps> = ({
             }
         });
         rafID.current = window.requestAnimationFrame(animate);
-    };
+    }
 
     return (
         <div

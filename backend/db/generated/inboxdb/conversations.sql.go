@@ -115,6 +115,38 @@ func (q *Queries) ConversationByAddress(ctx context.Context, arg ConversationByA
 	return i, err
 }
 
+const eraseConversationNotifications = `-- name: EraseConversationNotifications :exec
+UPDATE notifications SET title = 'WhatsApp conversation', body = '[erased]'
+WHERE organization_id = $1 AND entity_type = 'conversation' AND entity_id = ANY($2::uuid[])
+`
+
+type EraseConversationNotificationsParams struct {
+	OrganizationID uuid.UUID
+	Ids            []uuid.UUID
+}
+
+// Notifications quote the customer's number and message.
+func (q *Queries) EraseConversationNotifications(ctx context.Context, arg EraseConversationNotificationsParams) error {
+	_, err := q.db.Exec(ctx, eraseConversationNotifications, arg.OrganizationID, arg.Ids)
+	return err
+}
+
+const eraseConversations = `-- name: EraseConversations :exec
+UPDATE conversations SET external_address = 'erased:' || id::text, last_message_preview = '[erased]',
+    version = version + 1, updated_at = now()
+WHERE organization_id = $1 AND id = ANY($2::uuid[])
+`
+
+type EraseConversationsParams struct {
+	OrganizationID uuid.UUID
+	Ids            []uuid.UUID
+}
+
+func (q *Queries) EraseConversations(ctx context.Context, arg EraseConversationsParams) error {
+	_, err := q.db.Exec(ctx, eraseConversations, arg.OrganizationID, arg.Ids)
+	return err
+}
+
 const getConversation = `-- name: GetConversation :one
 SELECT c.id, c.organization_id, c.channel, c.number_id, c.contact_id, c.external_address, c.lead_id, c.status, c.snoozed_until, c.assigned_membership_id, c.assigned_team_id, c.last_message_at, c.last_message_preview, c.last_message_direction, c.last_inbound_at, c.unread_count, c.version, c.created_at, c.updated_at, ct.display_name AS contact_name, u.full_name AS assignee_name, n.display_phone_number, n.phone_number_id, n.integration_id
 FROM conversations c
@@ -263,7 +295,7 @@ WHERE c.organization_id = $1
   AND (NOT $9::boolean OR c.assigned_membership_id IS NULL)
   AND (NOT $10::boolean OR c.unread_count > 0)
   AND ($11::uuid IS NULL OR c.contact_id = $11::uuid)
-  AND ($12::text IS NULL OR ct.display_name ILIKE '%' || $12::text || '%' OR c.external_address LIKE '%' || $12::text || '%')
+  AND ($12::text IS NULL OR ct.display_name ILIKE '%' || $12::text || '%' OR (c.external_address LIKE '%' || $12::text || '%' AND c.external_address NOT LIKE 'erased:%'))
   AND ($13::timestamptz IS NULL
        OR (c.last_message_at, c.id) < ($13::timestamptz, $14::uuid))
 ORDER BY c.last_message_at DESC, c.id DESC
@@ -357,6 +389,43 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockContactConversations = `-- name: LockContactConversations :many
+SELECT c.id FROM conversations c
+WHERE c.organization_id = $1
+  AND (c.contact_id = $2 OR c.contact_id IN (
+      SELECT h.merged_contact_id FROM contact_merge_history h
+      WHERE h.organization_id = $1 AND h.surviving_contact_id = $2))
+ORDER BY c.id FOR UPDATE
+`
+
+type LockContactConversationsParams struct {
+	OrganizationID uuid.UUID
+	ContactID      uuid.UUID
+}
+
+// Erasure locks the contact's conversations first, so no inbound message
+// or download lands between collecting and scrubbing. It includes contacts
+// merged into this one before merges moved conversations.
+func (q *Queries) LockContactConversations(ctx context.Context, arg LockContactConversationsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockContactConversations, arg.OrganizationID, arg.ContactID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

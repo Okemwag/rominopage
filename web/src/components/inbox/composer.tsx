@@ -70,7 +70,7 @@ export function Composer({ c }: { c: Conversation }) {
     const hintId = useId();
 
     const send = useMutation({
-        mutationFn: (): Promise<Message> => file
+        mutationFn: (): Promise<Message | null> => file
             ? sendAttachment(orgId, c.id, file, text.trim(), clientId.get(`${file.name}|${file.size}|${file.lastModified}|${text.trim()}`))
             : unwrap(api.POST("/v1/organizations/{organization_id}/conversations/{conversation_id}/messages", {
                 params: { path: { ...path, conversation_id: c.id } }, body: { text: text.trim(), client_message_id: clientId.get(text.trim()) },
@@ -99,6 +99,7 @@ export function Composer({ c }: { c: Conversation }) {
                         {c.window_expires_at
                             ? <>More than 24 hours have passed since {c.contact_name} last wrote, so WhatsApp only allows an approved template. Their reply reopens the conversation.</>
                             : <>{c.contact_name} hasn’t written yet. Start the conversation with an approved template.</>}
+                        {(text.trim() || file) && <span className="mt-1 block text-muted-foreground">Your unsent {file ? "attachment" : "reply"} stays here while this conversation is open, and can be sent if they write again.</span>}
                     </p>
                     <Button variant="blue" className="h-11" onClick={() => setTemplateOpen(true)}><LayoutTemplate /> Choose a template</Button>
                 </div>

@@ -64,7 +64,15 @@ type Config struct {
 	DispatchBatch    int32
 }
 
-func Load() (Config, error) {
+// Load reads the configuration for the api and worker processes.
+func Load() (Config, error) { return load(true) }
+
+// LoadScheduler reads the configuration for the scheduler, which only
+// dispatches the outbox: it never encrypts provider credentials or sends
+// email, so it doesn't require (and isn't given) those secrets.
+func LoadScheduler() (Config, error) { return load(false) }
+
+func load(appSecrets bool) (Config, error) {
 	var errs []error
 	cfg := Config{
 		Environment:       value("APP_ENV", "development"),
@@ -106,10 +114,10 @@ func Load() (Config, error) {
 	if cfg.S3Bucket == "" && cfg.Environment == "production" {
 		errs = append(errs, errors.New("S3_BUCKET is required in production"))
 	}
-	if cfg.CredentialsKey == "" && cfg.Environment == "production" {
+	if appSecrets && cfg.CredentialsKey == "" && cfg.Environment == "production" {
 		errs = append(errs, errors.New("CREDENTIALS_KEY is required in production"))
 	}
-	if cfg.ResendAPIKey == "" && cfg.Environment == "production" {
+	if appSecrets && cfg.ResendAPIKey == "" && cfg.Environment == "production" {
 		errs = append(errs, errors.New("RESEND_API_KEY is required in production"))
 	}
 	// Secure cookies everywhere except plain-HTTP local development.

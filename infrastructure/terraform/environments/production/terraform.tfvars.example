@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project_id  = "salesflow-production"
+app_domain  = "app.example.com"
+api_domain  = "api.example.com"
+alert_email = "oncall@example.com"
+master_authorized_networks = [
+  { cidr = "203.0.113.0/24", name = "office-vpn" },
+]

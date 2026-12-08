@@ -1,0 +1,11 @@
+# Cluster-wide admission policies (Kyverno 1.20 CEL policies), synced by
+# Argo CD's platform project. They apply to the salesflow namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - restrict-registries.yaml
+  - require-digest.yaml
+  - verify-images.yaml
+  - require-readonly-rootfs.yaml
+  - require-memory-limits.yaml
+  - disallow-service-account-token.yaml

@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: salesflow-production
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: salesflow
+  source:
+    repoURL: git@github.com:Okemwag/rominopage.git
+    targetRevision: main
+    path: infrastructure/k8s/overlays/production
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: salesflow
+  # Production syncs by hand after the promotion PR merges (gitops-argocd).
+  syncPolicy:
+    syncOptions: [PruneLast=true, ApplyOutOfSyncOnly=true]
+  ignoreDifferences:
+    # HPAs own the replica count.
+    - {group: apps, kind: Deployment, jsonPointers: [/spec/replicas]}
