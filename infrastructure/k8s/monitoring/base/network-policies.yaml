@@ -1,0 +1,16 @@
+# Grafana, Prometheus, Alertmanager, Loki and Alloy accept connections only
+# from inside the monitoring namespace (Grafana is reached by port-forward,
+# which doesn't pass through the pod network). The operator's admission
+# webhook is left reachable for the API server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: same-namespace-only
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: In, values: [grafana, prometheus, alertmanager, loki, alloy]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}

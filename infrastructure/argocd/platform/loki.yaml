@@ -1,0 +1,72 @@
+# Loki (single binary) storing logs in Cloud Storage through Workload
+# Identity (terraform observability.tf). Single tenant, internal only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  project: platform
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: loki
+    targetRevision: 7.7.0
+    helm:
+      releaseName: loki
+      valuesObject:
+        deploymentMode: SingleBinary
+        serviceAccount:
+          name: loki
+          annotations:
+            iam.gke.io/gcp-service-account: salesflow-loki@PROJECT_ID.iam.gserviceaccount.com # set per cluster
+        loki:
+          auth_enabled: false
+          commonConfig: {replication_factor: 1}
+          schemaConfig:
+            configs:
+              - from: "2026-01-01"
+                store: tsdb
+                object_store: gcs
+                schema: v13
+                index: {prefix: loki_index_, period: 24h}
+          storage:
+            type: gcs
+            bucketNames:
+              chunks: LOKI_BUCKET # set per cluster
+              ruler: LOKI_BUCKET
+              admin: LOKI_BUCKET
+          limits_config:
+            retention_period: 744h # 31 days (terraform log_retention_days)
+            ingestion_rate_mb: 8
+            ingestion_burst_size_mb: 16
+          compactor:
+            retention_enabled: true
+            delete_request_store: gcs
+          analytics: {reporting_enabled: false}
+        singleBinary:
+          replicas: 1
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 2Gi}
+          persistence: {enabled: true, size: 20Gi, storageClass: standard-rwo}
+        # Single binary: no scalable targets, caches, gateway or test pods.
+        read: {replicas: 0}
+        write: {replicas: 0}
+        backend: {replicas: 0}
+        gateway: {enabled: false}
+        chunksCache: {enabled: false}
+        resultsCache: {enabled: false}
+        lokiCanary: {enabled: false}
+        test: {enabled: false}
+        # The rules sidecar reads Secrets cluster-wide; log alerts aren't used.
+        sidecar:
+          rules: {enabled: false}
+        minio: {enabled: false}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

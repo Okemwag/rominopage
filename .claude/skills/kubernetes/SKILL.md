@@ -40,7 +40,9 @@ Database access goes through the **Cloud SQL Auth Proxy** as a native sidecar (`
 
 ## Network
 - Namespace `salesflow` labelled `pod-security.kubernetes.io/enforce: restricted`.
-- `default-deny` for ingress and egress, then explicit allows: DNS to kube-dns; GKE metadata server (169.254.169.254:80, 169.254.169.252:988) for Workload Identity; egress 443 (Google APIs, Meta, Resend, Cloud Storage) and 3307 (Cloud SQL) from pods that need it; web → api:8080; Gateway → web:3000 and api:8080 from Google front-end ranges (`35.191.0.0/16`, `130.211.0.0/22`) and the proxy-only subnet.
+- `default-deny` for ingress and egress, then explicit allows: DNS to kube-dns; GKE metadata server (169.254.169.254:80, 169.254.169.252:988) for Workload Identity; egress 443 to public addresses only (RFC 1918, CGNAT and link-local excluded, against SSRF) and 3307 to Cloud SQL's private range `10.40.0.0/20` (pinned in Terraform `network.tf`); web → api:8080; Gateway → web:3000 and api:8080 from Google front-end ranges (`35.191.0.0/16`, `130.211.0.0/22`) and the proxy-only subnet; Prometheus (namespace `monitoring`) → metrics ports 9090–9092.
+- Metrics: api, worker and scheduler expose a `metrics` container port (9090/9091/9092), scraped by the `PodMonitor` in `base/monitoring.yaml` (alert rules there too). Never add the metrics port to a Service behind the Gateway.
+- The `monitoring` namespace (`infrastructure/k8s/monitoring`, base + per-environment overlay) holds Grafana's admin secret, Alertmanager's SMTP secret, dashboards and its NetworkPolicy; the charts themselves are platform Argo CD apps.
 - Gateway API (`gke-l7-global-external-managed`), Google-managed certificates, HTTPS redirect, `GCPBackendPolicy` attaching Cloud Armor, `HealthCheckPolicy` to `/readyz`.
 
 ## Config and secrets

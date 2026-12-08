@@ -74,7 +74,7 @@ variable "db_backup_retention_days" {
 }
 
 variable "waf_enforce" {
-  description = "false runs the OWASP rules in preview (logged, not blocked) while false positives are tuned."
+  description = "true also blocks the noisier OWASP rules (XSS, scanner detection, protocol attack, session fixation); false keeps them in preview while false positives are tuned. SQLi, LFI, RFI, RCE and method enforcement always block."
   type        = bool
   default     = false
 }
@@ -106,4 +106,10 @@ variable "registry_readers" {
   description = "Extra principals that may pull from this environment's registry (production's release account copies signed images out of staging)."
   type        = list(string)
   default     = []
+}
+
+variable "log_retention_days" {
+  description = "Days Loki keeps logs (Cloud Logging keeps its own copy under its own retention)."
+  type        = number
+  default     = 31
 }

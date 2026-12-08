@@ -1,0 +1,19 @@
+# Required reviewers (enforced by main's ruleset). Security-sensitive paths
+# are listed explicitly so they stay owned as the team grows: see
+# docs/security/champions.md.
+*                                   @Okemwag
+
+# Tenancy, auth and data access
+/backend/internal/authorization/    @Okemwag
+/backend/internal/identity/         @Okemwag
+/backend/internal/platform/database/ @Okemwag
+/backend/db/migrations/             @Okemwag
+/backend/internal/integration/      @Okemwag
+
+# Pipeline, supply chain and infrastructure
+/.github/                           @Okemwag
+/infrastructure/                    @Okemwag
+/**/Dockerfile                      @Okemwag
+/.trivyignore.yaml                  @Okemwag
+/.gitleaks.toml                     @Okemwag
+/.semgrep.yml                       @Okemwag

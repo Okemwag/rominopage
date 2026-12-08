@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"github.com/Okemwag/rominopage/backend/internal/platform/config"
 	"github.com/Okemwag/rominopage/backend/internal/platform/database"
 	httpapi "github.com/Okemwag/rominopage/backend/internal/platform/http"
+	"github.com/Okemwag/rominopage/backend/internal/platform/metrics"
 	"github.com/Okemwag/rominopage/backend/internal/platform/security"
 	"github.com/Okemwag/rominopage/backend/internal/platform/storage"
 	"github.com/Okemwag/rominopage/backend/internal/platform/telemetry"
@@ -53,6 +55,9 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
+	reg := metrics.NewRegistry()
+	metrics.Pool(reg, pool)
+	metrics.Serve(ctx, cmp.Or(cfg.MetricsAddr, ":9090"), reg, log)
 	readiness := database.NewReadiness(pool)
 	if err := readiness.Check(ctx); err != nil {
 		return err
@@ -86,6 +91,7 @@ func run(log *slog.Logger) error {
 			RateLimitPerSec:   cfg.RateLimitPerSec,
 			RateLimitBurst:    cfg.RateLimitBurst,
 			TrustProxyHeaders: cfg.TrustProxyHeaders,
+			Metrics:           metrics.HTTP(reg),
 		})),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,

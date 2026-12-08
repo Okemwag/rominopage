@@ -1,0 +1,15 @@
+# Monitoring namespace manifests (Argo CD app monitoring-config). The charts
+# themselves are platform apps: infrastructure/argocd/platform/{monitoring,loki,alloy}.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - external-secrets.yaml
+  - network-policies.yaml
+# Grafana's dashboard sidecar loads ConfigMaps with this label.
+configMapGenerator:
+  - name: dashboard-salesflow-overview
+    files: [salesflow-overview.json]
+    options:
+      labels: {grafana_dashboard: "1"}
+      disableNameSuffixHash: true

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Fast checks on staged files before a commit leaves this machine (a few
+# seconds; CI runs the full gates). Install: make hooks. Skip in an
+# emergency with `git commit --no-verify`; CI still runs everything.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -n "$staged" ] || exit 0
+
+GITLEAKS=ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9
+HADOLINT=hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
+ACTIONLINT=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+TERRAFORM=hashicorp/terraform:1.17.3@sha256:6d6999dfef9c3b8c2e2b34bd13cd8c5f856b17565933d505c62add4893891a0f
+
+fail=0
+step() { printf '\033[1m%s\033[0m\n' "$1"; }
+
+step "secrets (gitleaks, staged changes)"
+# Reads the staged diff from stdin, so nothing outside the index is scanned.
+git diff --cached -U0 | docker run --rm -i -v "$root/.gitleaks.toml:/cfg.toml:ro" "$GITLEAKS" \
+  stdin --config /cfg.toml --redact --no-banner --log-level warn --verbose || fail=1
+
+step "never commit env files or keys"
+if echo "$staged" | grep -E '(^|/)\.env(\..+)?$|\.pem$|\.p12$|\.key$|credentials\.json$|vault\.yml$|terraform\.tfvars$|\.tfstate' | grep -vE '\.example$'; then
+  echo "  ^ these files must not be committed (use Secret Manager / Ansible Vault)"; fail=1
+fi
+
+dockerfiles=$(echo "$staged" | grep -E '(^|/)Dockerfile[^/]*$' || true)
+if [ -n "$dockerfiles" ]; then
+  step "Dockerfiles (hadolint)"
+  for f in $dockerfiles; do
+    docker run --rm -i -v "$root/.hadolint.yaml:/.config/hadolint.yaml:ro" "$HADOLINT" hadolint - < "$f" || fail=1
+  done
+fi
+
+gofiles=$(echo "$staged" | grep -E '^backend/.*\.go$' || true)
+if [ -n "$gofiles" ] && command -v gofmt >/dev/null; then
+  step "Go formatting (gofmt)"
+  unformatted=$(cd backend && gofmt -l $(echo "$gofiles" | sed 's#^backend/##') || true)
+  [ -z "$unformatted" ] || { echo "  run gofmt -w on: $unformatted"; fail=1; }
+fi
+
+if echo "$staged" | grep -qE '^infrastructure/terraform/.*\.tf$'; then
+  step "Terraform formatting"
+  docker run --rm -u "$(id -u)" -v "$root/infrastructure/terraform:/tf" -w /tf "$TERRAFORM" fmt -check -recursive || fail=1
+fi
+
+if echo "$staged" | grep -qE '^\.github/workflows/'; then
+  step "workflows (actionlint)"
+  docker run --rm -v "$root:/repo" -w /repo "$ACTIONLINT" -color || fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "pre-commit checks failed; fix the above (or --no-verify in an emergency, CI still gates)."
+  exit 1
+fi

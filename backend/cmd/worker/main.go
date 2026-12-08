@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/Okemwag/rominopage/backend/internal/platform/config"
 	"github.com/Okemwag/rominopage/backend/internal/platform/database"
 	"github.com/Okemwag/rominopage/backend/internal/platform/jobs"
+	"github.com/Okemwag/rominopage/backend/internal/platform/metrics"
 	"github.com/Okemwag/rominopage/backend/internal/platform/security"
 	"github.com/Okemwag/rominopage/backend/internal/platform/storage"
 	"github.com/Okemwag/rominopage/backend/internal/platform/telemetry"
@@ -55,6 +57,10 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
+	reg := metrics.NewRegistry()
+	metrics.Pool(reg, pool)
+	metrics.Queues(reg, pool)
+	metrics.Serve(ctx, cmp.Or(cfg.MetricsAddr, ":9091"), reg, log)
 	if err := database.NewReadiness(pool).Check(ctx); err != nil {
 		return err
 	}

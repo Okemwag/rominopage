@@ -1,0 +1,144 @@
+# Prometheus, Alertmanager and Grafana (kube-prometheus-stack). Internal
+# only: reach Grafana with `kubectl -n monitoring port-forward svc/grafana 3000:80`
+# (docs/runbooks/observability.md). Credentials come from Secret Manager
+# (infrastructure/k8s/monitoring).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+spec:
+  project: platform
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 94.6.0
+    helm:
+      releaseName: monitoring
+      valuesObject:
+        fullnameOverride: monitoring
+        # GKE manages the control plane and runs no kube-proxy (Dataplane V2).
+        kubeControllerManager: {enabled: false}
+        kubeScheduler: {enabled: false}
+        kubeEtcd: {enabled: false}
+        kubeProxy: {enabled: false}
+        coreDns: {enabled: false}
+        kubeDns: {enabled: true}
+        # Needs host access; node metrics come from GKE (Cloud Monitoring).
+        nodeExporter: {enabled: false}
+        prometheus:
+          prometheusSpec:
+            replicas: 2
+            retention: 15d
+            retentionSize: 45GB
+            # Pick up PodMonitors and rules from every namespace (salesflow's
+            # live next to the app in infrastructure/k8s/base/monitoring.yaml).
+            podMonitorSelectorNilUsesHelmValues: false
+            serviceMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            resources:
+              requests: {cpu: 250m, memory: 1Gi}
+              limits: {memory: 3Gi}
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: standard-rwo
+                  accessModes: [ReadWriteOnce]
+                  resources: {requests: {storage: 50Gi}}
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              fsGroup: 2000
+              seccompProfile: {type: RuntimeDefault}
+        alertmanager:
+          alertmanagerSpec:
+            replicas: 2
+            # SMTP password (Resend API key) from Secret Manager.
+            secrets: [alertmanager-smtp]
+            resources:
+              requests: {cpu: 50m, memory: 64Mi}
+              limits: {memory: 256Mi}
+          config:
+            global:
+              smtp_smarthost: smtp.resend.com:587
+              smtp_from: alerts@example.invalid # REPLACE per cluster (clusters/<env>/kustomization.yaml)
+              smtp_auth_username: resend
+              smtp_auth_password_file: /etc/alertmanager/secrets/alertmanager-smtp/password
+              smtp_require_tls: true
+            route:
+              receiver: email
+              group_by: [alertname, component]
+              group_wait: 30s
+              group_interval: 5m
+              repeat_interval: 4h
+              routes:
+                # Always-firing heartbeat from the chart; not a page.
+                - {receiver: "null", matchers: ['alertname = "Watchdog"']}
+                - {receiver: "null", matchers: ['alertname = "InfoInhibitor"']}
+            receivers:
+              - name: "null"
+              - name: email
+                email_configs:
+                  - to: alerts@example.invalid # REPLACE per cluster
+                    send_resolved: true
+        grafana:
+          fullnameOverride: grafana
+          replicas: 1
+          admin:
+            existingSecret: grafana-admin
+            userKey: admin-user
+            passwordKey: admin-password
+          # Dashboards and data sources are code (ConfigMaps), not state.
+          persistence: {enabled: false}
+          service: {type: ClusterIP}
+          grafana.ini:
+            analytics: {reporting_enabled: false, check_for_updates: false}
+            users: {allow_sign_up: false}
+            auth.anonymous: {enabled: false}
+            security: {cookie_secure: true, disable_gravatar: true}
+            log: {mode: console}
+          sidecar:
+            dashboards: {enabled: true, label: grafana_dashboard, searchNamespace: monitoring, resource: configmap}
+          # Dashboards come only from this namespace: no cluster-wide access.
+          rbac: {namespaced: true}
+          additionalDataSources:
+            - name: Loki
+              type: loki
+              uid: loki
+              url: http://loki.monitoring.svc:3100
+              access: proxy
+              jsonData: {maxLines: 1000}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+        prometheusOperator:
+          # The validating webhook needs rights to rewrite webhook
+          # configurations; rules are validated in CI (make k8s-validate).
+          admissionWebhooks: {enabled: false}
+          tls: {enabled: false}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+        kube-state-metrics:
+          # Everything except Secrets (their names and labels are not needed).
+          collectors: [certificatesigningrequests, configmaps, cronjobs, daemonsets, deployments, endpoints,
+            horizontalpodautoscalers, ingresses, jobs, leases, limitranges, mutatingwebhookconfigurations,
+            namespaces, networkpolicies, nodes, persistentvolumeclaims, persistentvolumes,
+            poddisruptionbudgets, pods, replicasets, replicationcontrollers, resourcequotas, services,
+            statefulsets, storageclasses, validatingwebhookconfigurations, volumeattachments]
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: baseline
+        pod-security.kubernetes.io/warn: restricted
+        pod-security.kubernetes.io/audit: restricted
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

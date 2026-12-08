@@ -40,3 +40,13 @@ output "storage_service_account" {
   description = "Create the HMAC key for this account (docs/runbooks/secrets.md)."
   value       = google_service_account.storage.email
 }
+
+output "loki_bucket" {
+  description = "Cloud Storage bucket for Loki (k8s overlay: platform monitoring values)."
+  value       = google_storage_bucket.logs.name
+}
+
+output "loki_service_account" {
+  description = "Google service account for Loki's Kubernetes service account (monitoring/loki)."
+  value       = google_service_account.loki.email
+}

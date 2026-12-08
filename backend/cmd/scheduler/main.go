@@ -6,6 +6,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/Okemwag/rominopage/backend/internal/platform/config"
 	"github.com/Okemwag/rominopage/backend/internal/platform/database"
 	"github.com/Okemwag/rominopage/backend/internal/platform/events"
+	"github.com/Okemwag/rominopage/backend/internal/platform/metrics"
 	"github.com/Okemwag/rominopage/backend/internal/platform/telemetry"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
@@ -51,6 +53,10 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer pool.Close()
+	reg := metrics.NewRegistry()
+	metrics.Pool(reg, pool)
+	metrics.Outbox(reg, pool)
+	metrics.Serve(ctx, cmp.Or(cfg.MetricsAddr, ":9092"), reg, log)
 
 	// Insert-only River client: the scheduler enqueues, workers execute.
 	insertOnly, err := river.NewClient[pgx.Tx](riverpgxv5.New(pool), &river.Config{Logger: log})

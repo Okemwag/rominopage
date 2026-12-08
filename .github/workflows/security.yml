@@ -17,7 +17,10 @@ jobs:
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: staging
+    # Each leg authenticates to its own project. production-scan holds only
+    # production's read-only scan account (no reviewers, limited to main);
+    # the approval-gated production environment stays for promotion.
+    environment: ${{ matrix.overlay == 'production' && 'production-scan' || 'staging' }}
     permissions:
       contents: read
       id-token: write
@@ -32,7 +35,7 @@ jobs:
           persist-credentials: false
       - id: images
         run: |
-          docker run --rm -v "$PWD/infrastructure/k8s:/k8s:ro" registry.k8s.io/kustomize/kustomize:v5.7.1 \
+          docker run --rm -v "$PWD/infrastructure/k8s:/k8s:ro" registry.k8s.io/kustomize/kustomize:v5.7.1@sha256:937e7832dc0b09288b1398399dadb97382a27bbc35bee8fdcac47c7de4fff14d \
             build "/k8s/overlays/${{ matrix.overlay }}" \
             | grep -oE 'image: \S+/salesflow/(backend|web)@sha256:[0-9a-f]{64}' | cut -d' ' -f2 | sort -u > images.txt || true
           cat images.txt
@@ -52,7 +55,7 @@ jobs:
         run: |
           status=0
           while read -r image; do
-            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD aquasec/trivy:0.77.0 image --scanners vuln \
+            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --scanners vuln \
               --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 "$image" || status=1
           done < images.txt
           exit $status
@@ -75,6 +78,46 @@ jobs:
           rules_file_name: .zap/rules.tsv
           fail_action: true
           allow_issue_writing: true
+
+  # The slow, thorough scans PRs skip: full git history, Semgrep's broader
+  # security-audit rules and MEDIUM-severity dependency findings. Reported to
+  # code scanning for triage; only secrets fail the job.
+  deep-scan:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Secrets in all history (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+      - name: SAST, broad rules (Semgrep)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062 \
+            semgrep scan --metrics=off --config .semgrep.yml --config p/security-audit --config p/golang --config p/typescript \
+            --config p/owasp-top-ten --config p/secrets --sarif --output semgrep-deep.sarif backend web/src
+      - name: Dependencies and IaC down to MEDIUM (Trivy)
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs \
+            --config trivy.yaml --ignorefile .trivyignore.yaml --severity MEDIUM,HIGH,CRITICAL --exit-code 0 \
+            --format sarif --output trivy-deep.sarif .
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: always() && hashFiles('semgrep-deep.sarif') != ''
+        with:
+          sarif_file: semgrep-deep.sarif
+          category: semgrep-deep
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: always() && hashFiles('trivy-deep.sarif') != ''
+        with:
+          sarif_file: trivy-deep.sarif
+          category: trivy-deep
 
   codeql:
     runs-on: ubuntu-latest

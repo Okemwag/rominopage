@@ -17,6 +17,9 @@ type Config struct {
 	DatabaseURL  string
 	DBMaxConns   int32
 	OTLPEndpoint string
+	// MetricsAddr is the internal /metrics listener; empty uses the
+	// process default (api :9090, worker :9091, scheduler :9092).
+	MetricsAddr string
 
 	// HTTP (api)
 	HTTPAddr          string
@@ -79,6 +82,7 @@ func load(appSecrets bool) (Config, error) {
 		DatabaseURL:       os.Getenv("DATABASE_URL"),
 		DBMaxConns:        int32(intValue("DB_MAX_CONNS", 10, &errs)),
 		OTLPEndpoint:      os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
+		MetricsAddr:       os.Getenv("METRICS_ADDR"),
 		HTTPAddr:          value("HTTP_ADDR", ":8080"),
 		WebOrigins:        splitList(value("WEB_ORIGINS", "http://localhost:3000")),
 		RequestTimeout:    durationValue("HTTP_REQUEST_TIMEOUT", 15*time.Second, &errs),

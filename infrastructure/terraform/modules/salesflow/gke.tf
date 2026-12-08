@@ -96,8 +96,10 @@ resource "google_container_cluster" "this" {
 
   monitoring_config {
     enable_components = ["SYSTEM_COMPONENTS", "APISERVER", "DEPLOYMENT", "POD", "HPA"]
+    # Application metrics go to the self-hosted Prometheus (observability.tf);
+    # GKE system metrics above still go to Cloud Monitoring.
     managed_prometheus {
-      enabled = true
+      enabled = false
     }
   }
 

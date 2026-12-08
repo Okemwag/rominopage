@@ -12,3 +12,18 @@ patches:
       - op: replace
         path: /spec/source/helm/valuesObject/serviceAccount/annotations/iam.gke.io~1gcp-service-account
         value: external-secrets@salesflow-staging.iam.gserviceaccount.com
+  # Loki: this project's bucket and Workload Identity (terraform outputs
+  # loki_bucket and loki_service_account).
+  - target: {kind: Application, name: loki}
+    patch: |-
+      - op: replace
+        path: /spec/source/helm/valuesObject/serviceAccount/annotations/iam.gke.io~1gcp-service-account
+        value: salesflow-loki@salesflow-staging.iam.gserviceaccount.com
+      - op: replace
+        path: /spec/source/helm/valuesObject/loki/storage/bucketNames
+        value: {chunks: salesflow-staging-loki, ruler: salesflow-staging-loki, admin: salesflow-staging-loki}
+  - target: {kind: Application, name: monitoring-config}
+    patch: |-
+      - op: replace
+        path: /spec/source/path
+        value: infrastructure/k8s/monitoring/overlays/staging

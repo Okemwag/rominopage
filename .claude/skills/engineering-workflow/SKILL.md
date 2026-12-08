@@ -12,6 +12,8 @@ SalesFlow is governed by `docs/product/SPEC.md` (cite SPEC §n; source specs B§
 2. List dependencies: tables, permissions, events, provider approvals, earlier phases. If a dependency is missing, build it first or stop and say so.
 3. Decide the smallest slice that is testable end to end (migration → query → service → handler → UI → test).
 4. If you are about to diverge from the spec or an ADR, write a new ADR in `docs/adr/` first and say why.
+5. If the change adds or alters a trust boundary (public endpoint, webhook, integration, permission, personal-data table, file handling, outbound HTTP, pipeline or infrastructure), run the 15-minute STRIDE session and update `docs/security/threat-model.md`. Turn each new mitigation into a test or a policy.
+6. Run `make hooks` once per clone so the pre-commit checks run locally.
 
 ## While building
 - Write the failing test first when the behavior is clear: red, then green, then refactor.

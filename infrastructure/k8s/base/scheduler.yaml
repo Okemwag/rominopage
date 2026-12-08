@@ -67,6 +67,8 @@ spec:
         - name: scheduler
           image: salesflow-backend
           command: ["/app/scheduler"]
+          ports:
+            - {name: metrics, containerPort: 9092}
           envFrom:
             - configMapRef: {name: backend-config}
             - secretRef: {name: scheduler-env}

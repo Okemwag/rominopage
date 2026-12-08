@@ -14,5 +14,43 @@ misconfigurations:
       upload analyses to it. Only 80/443 are open (Caddy TLS, SonarQube auth);
       SSH is IAP-only. Revisit if CI moves to self-hosted runners in the VPC.
     expired_at: 2027-06-30
+  # Falco reads kernel events: it has to be privileged, run as root and mount
+  # host paths. It runs alone in the "falco" namespace (Pod Security
+  # privileged there only) and ships alerts out; nothing else runs with it.
+  - id: KSV-0017
+    paths: ["monitoring/chart-falco.yaml"]
+    statement: Falco's eBPF probe needs a privileged container (runtime threat detection).
+    expired_at: 2027-06-30
+  - id: KSV-0118
+    paths: ["monitoring/chart-falco.yaml"]
+    statement: Falco runs as root to load its eBPF probe; isolated in the falco namespace.
+    expired_at: 2027-06-30
+  - id: KSV-0121
+    paths: ["monitoring/chart-falco.yaml"]
+    statement: Falco reads /proc, /etc, /usr and /boot from the host to enrich kernel events (read-only mounts).
+    expired_at: 2027-06-30
+  - id: KSV-0014
+    paths: ["monitoring/chart-falco.yaml"]
+    statement: The falco container writes its eBPF buffers and state under its root filesystem; it is privileged anyway (KSV-0017).
+    expired_at: 2027-06-30
+  # The Prometheus operator generates Prometheus/Alertmanager config Secrets
+  # and the governing Services; that is its job. Its admission webhook (which
+  # needed webhook-configuration rights) is disabled.
+  - id: KSV-0041
+    paths: ["monitoring/chart-monitoring.yaml"]
+    statement: prometheus-operator writes the generated Prometheus and Alertmanager configuration Secrets.
+    expired_at: 2027-06-30
+  - id: KSV-0056
+    paths: ["monitoring/chart-monitoring.yaml"]
+    statement: prometheus-operator manages the Services and Endpoints of the Prometheus and Alertmanager it runs.
+    expired_at: 2027-06-30
 vulnerabilities: []
 secrets: []
+licenses:
+  - id: LGPL-3.0-or-later
+    purls: ["pkg:npm/%40img/sharp-libvips-linux-x64", "pkg:npm/%40img/sharp-libvips-linuxmusl-x64", "pkg:npm/%40img/sharp-libvips-linux-arm64", "pkg:npm/%40img/sharp-libvips-linuxmusl-arm64"]
+    statement: >-
+      libvips, the prebuilt image library behind Next.js image optimisation
+      (sharp). Used unmodified and dynamically loaded, which LGPL permits;
+      we never ship a modified copy.
+    expired_at: 2027-06-30

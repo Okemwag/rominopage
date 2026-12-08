@@ -18,19 +18,24 @@ Phases 0 (foundation) and 1 (core CRM) are built, Phase 2 (automated lead acquis
 | --- | --- |
 | `backend/cmd/{api,worker,scheduler,migrate}` | Process entry points |
 | `backend/internal/<module>` | Domain modules from SPEC §2 (identity, organization, authorization, contact, lead, deal, task, assignment, integration, webform …); modules for later phases are stubs |
-| `backend/internal/platform` | Config, database, HTTP, middleware, events (outbox), jobs, validation, telemetry |
+| `backend/internal/platform` | Config, database, HTTP, middleware, events (outbox), jobs, validation, telemetry, Prometheus metrics |
 | `backend/db/migrations`, `backend/db/queries/<module>` | Goose migrations (embedded in binaries) and sqlc queries |
 | `backend/db/generated/<module>db` | sqlc output, committed |
 | `backend/tests/integration` | PostgreSQL tests: roles, RLS isolation, outbox delivery |
 | `web/` | Next.js site and workspace (`/[organizationSlug]/…`) |
 | `infrastructure/database` | Role, extension and grant bootstrap SQL |
 | `infrastructure/terraform` | Google Cloud: VPC, GKE, Cloud SQL, Cloud Storage, Artifact Registry, Secret Manager, Workload Identity, Cloud Armor, monitoring |
-| `infrastructure/k8s` | Kustomize base, `staging`/`production` overlays, Kyverno admission policies |
-| `infrastructure/argocd` | Argo CD projects, platform add-ons and per-cluster apps (GitOps) |
+| `infrastructure/k8s` | Kustomize base, `staging`/`production` overlays, Kyverno admission policies, `monitoring` namespace (dashboards, secrets) |
+| `infrastructure/argocd` | Argo CD projects, platform add-ons (External Secrets, Kyverno, Prometheus/Grafana, Loki, Alloy, Falco) and per-cluster apps (GitOps) |
+| `infrastructure/policies/terraform` | Policy as code for Terraform (OPA/Rego, run by conftest) |
+| `infrastructure/observability/local` | Local Prometheus, Loki, Alloy and Grafana config (`make observability`) |
 | `infrastructure/ansible` | Database role bootstrap, Argo CD bootstrap, hardened SonarQube VM |
 | `infrastructure/sonarqube` | Local SonarQube for trying analyses |
 | `.github/workflows` | `ci.yml` (tests and security gates), `release.yml` (signed images, GitOps deploys), `security.yml` (nightly scans, CodeQL, ZAP, Scorecard) |
-| `docs/runbooks` | Bootstrap, release and rollback, secrets, incidents |
+| `docs/runbooks` | Bootstrap, release and rollback, secrets, incidents, observability |
+| `docs/security`, `SECURITY.md` | Threat model, security champions, vulnerability reporting |
+| `.githooks/pre-commit` | Local secret, Dockerfile and formatting checks (`make hooks`) |
+| `scripts/smoke.mjs` | End-to-end smoke test through the web proxy |
 | `contracts/openapi.yaml` | REST contract |
 
 ## Local development
@@ -79,13 +84,16 @@ cd web && pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e
 
 `make test-db` runs against `salesflow_test` with all three roles and refuses any database whose name doesn't end in `_test`. CI runs the same checks, plus OpenAPI lint and both container builds.
 
-Security and platform gates (Docker only; see ADR 0009 and the `devsecops` skill):
+Security and platform gates (Docker only; see ADR 0009, ADR 0010 and the `devsecops` skill):
 
 ```bash
-make sec        # gitleaks over git history, Trivy over dependencies, secrets and IaC
+make hooks      # once per clone: pre-commit secrets, env-file, Dockerfile and formatting checks
+make sec        # gitleaks over git history; Trivy over dependencies, secrets, IaC and licences
 make images     # hadolint, build both images, Trivy image gate
-make platform   # Kubernetes, Argo CD, Terraform, Ansible and workflow validation
+make platform   # Kubernetes (+ monitoring and Falco charts), Argo CD, Terraform (+ OPA policies), Ansible, workflows
 make sonar      # SonarQube analysis (local server: infrastructure/sonarqube/compose.yaml)
 ```
+
+Observability: `make observability` starts Prometheus, Loki, Alloy and Grafana next to `make up` (Grafana http://localhost:3001, admin / `grafana_local_only`). In the clusters, see `docs/runbooks/observability.md`.
 
 Deploying to Google Cloud: `docs/runbooks/bootstrap.md`, then `docs/runbooks/release.md`.

@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  TRIVY_IMAGE: aquasec/trivy:0.77.0
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
   # HIGH findings with a fix fail main; on branches they only warn.
   TRIVY_HIGH_EXIT: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
 
@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: pgvector/pgvector:0.8.0-pg16
+        image: pgvector/pgvector:0.8.0-pg16@sha256:a132765ec351c65111b5b675928a3a0515a466a40f97277329db8b8209ad8bc9
         env:
           POSTGRES_DB: salesflow_test
           POSTGRES_USER: postgres
@@ -93,6 +93,12 @@ jobs:
           test -z "$(git status --porcelain -- db/generated)"
       - name: Build binaries
         run: go build ./...
+      # Licences come from the module cache, filled by the steps above.
+      - name: Licences (Trivy; copyleft such as GPL, AGPL, LGPL blocks)
+        working-directory: ${{ github.workspace }}
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -v "$(go env GOMODCACHE):/root/go/pkg/mod:ro" -w /repo "$TRIVY_IMAGE" \
+            fs --scanners license --ignorefile .trivyignore.yaml --severity HIGH,CRITICAL --exit-code 1 --quiet backend
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: backend-coverage
@@ -121,6 +127,12 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # Licences are read from node_modules, so this runs after the install.
+      - name: Licences (Trivy; copyleft such as GPL, AGPL, LGPL blocks)
+        working-directory: ${{ github.workspace }}
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE" \
+            fs --scanners license --ignorefile .trivyignore.yaml --severity HIGH,CRITICAL --exit-code 1 --quiet --skip-dirs backend .
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test:coverage
@@ -177,10 +189,14 @@ jobs:
         with:
           fetch-depth: 0 # gitleaks scans history
           persist-credentials: false
-      - name: Secrets in git history (gitleaks)
+      # PRs scan only their own commits (seconds); main scans all history.
+      # The nightly deep scan (security.yml) rescans everything regardless.
+      - name: Secrets (gitleaks)
+        env:
+          RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || '' }}
         run: |
-          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0 \
-            git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.0@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1 ${RANGE:+--log-opts="$RANGE"}
       - name: Ansible vault files are encrypted
         run: |
           for f in $(git ls-files 'infrastructure/ansible/**/vault.yml'); do
@@ -201,15 +217,21 @@ jobs:
             --severity CRITICAL --exit-code 1 --quiet .
           docker run --rm -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE" fs --config trivy.yaml --ignorefile .trivyignore.yaml \
             --severity HIGH --exit-code "$TRIVY_HIGH_EXIT" --quiet .
+      # PRs: diff-aware, so only findings the PR introduces are reported and
+      # gate (fast, no noise from existing code). main: the full scan.
       - name: SAST (Semgrep)
+        env:
+          SEMGREP_IMAGE: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+          BASELINE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
         run: |
-          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.187.0 semgrep scan --metrics=off \
-            --config .semgrep.yml --config p/golang --config p/typescript --config p/react --config p/nextjs \
-            --config p/secrets --config p/owasp-top-ten \
-            --sarif --output semgrep.sarif backend web/src
-          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.187.0 semgrep scan --metrics=off --quiet \
-            --config .semgrep.yml --config p/golang --config p/typescript --config p/react --config p/nextjs \
-            --config p/secrets --config p/owasp-top-ten --severity ERROR --error backend web/src
+          rules=(--config .semgrep.yml --config p/golang --config p/typescript --config p/react --config p/nextjs
+                 --config p/secrets --config p/owasp-top-ten)
+          semgrep() {
+            docker run --rm -v "$PWD:/src" -w /src -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/src \
+              "$SEMGREP_IMAGE" semgrep scan --metrics=off "${rules[@]}" ${BASELINE:+--baseline-commit "$BASELINE"} "$@" backend web/src
+          }
+          semgrep --sarif --output semgrep.sarif
+          semgrep --quiet --severity ERROR --error
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always() && hashFiles('semgrep.sarif') != ''
         with:
@@ -218,10 +240,10 @@ jobs:
       - name: Dockerfiles (hadolint)
         run: |
           for f in backend/Dockerfile web/Dockerfile; do
-            docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" hadolint/hadolint:v2.16.1 hadolint - < "$f"
+            docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d hadolint - < "$f"
           done
       - name: Workflows (actionlint)
-        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -color
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
 
   platform:
     runs-on: ubuntu-latest

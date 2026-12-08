@@ -1,18 +1,20 @@
 # Cloud Armor in front of both backends (attached by GCPBackendPolicy
-# "salesflow-edge"). OWASP CRS rules start in preview; enforce once tuned.
+# "salesflow-edge"). High-signal OWASP CRS rules (sensitivity 1, the lowest
+# false-positive level) always block. The noisier ones run in preview until
+# tuned, then waf_enforce turns them on.
 # Meta's webhooks carry customer message text, which trips SQLi/XSS rules,
 # so they skip the WAF (they are signature-verified by the API).
 locals {
   waf_rules = {
-    1000 = "sqli-v33-stable"
-    1001 = "xss-v33-stable"
-    1002 = "lfi-v33-stable"
-    1003 = "rfi-v33-stable"
-    1004 = "rce-v33-stable"
-    1005 = "methodenforcement-v33-stable"
-    1006 = "scannerdetection-v33-stable"
-    1007 = "protocolattack-v33-stable"
-    1008 = "sessionfixation-v33-stable"
+    1000 = { rule = "sqli-v33-stable", always = true }
+    1001 = { rule = "xss-v33-stable", always = false }
+    1002 = { rule = "lfi-v33-stable", always = true }
+    1003 = { rule = "rfi-v33-stable", always = true }
+    1004 = { rule = "rce-v33-stable", always = true }
+    1005 = { rule = "methodenforcement-v33-stable", always = true }
+    1006 = { rule = "scannerdetection-v33-stable", always = false }
+    1007 = { rule = "protocolattack-v33-stable", always = false }
+    1008 = { rule = "sessionfixation-v33-stable", always = false }
   }
 }
 
@@ -37,11 +39,11 @@ resource "google_compute_security_policy" "edge" {
     content {
       priority    = rule.key
       action      = "deny(403)"
-      preview     = !var.waf_enforce
-      description = rule.value
+      preview     = !(rule.value.always || var.waf_enforce)
+      description = rule.value.rule
       match {
         expr {
-          expression = "evaluatePreconfiguredWaf('${rule.value}', {'sensitivity': 1}) && !request.path.startsWith('/v1/webhooks/')"
+          expression = "evaluatePreconfiguredWaf('${rule.value.rule}', {'sensitivity': 1}) && !request.path.startsWith('/v1/webhooks/')"
         }
       }
     }

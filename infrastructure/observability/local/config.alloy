@@ -1,0 +1,46 @@
+// Local log shipping: this compose project's containers to Loki, labelled
+// like production (namespace="salesflow", component=<service>), so the same
+// dashboard and queries work. The Docker socket is mounted read-only, and
+// only in this opt-in local profile.
+discovery.docker "local" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=rominopage"]
+  }
+}
+
+discovery.relabel "local" {
+  targets = discovery.docker.local.targets
+  rule {
+    target_label = "namespace"
+    replacement  = "salesflow"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "component"
+  }
+}
+
+loki.source.docker "local" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.local.output
+  relabel_rules = discovery.relabel.local.rules
+  forward_to    = [loki.process.salesflow.receiver]
+}
+
+loki.process "salesflow" {
+  stage.json {
+    expressions = { level = "level" }
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

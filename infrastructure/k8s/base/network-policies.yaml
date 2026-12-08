@@ -110,3 +110,25 @@ spec:
             matchLabels: {app.kubernetes.io/component: api}
       ports:
         - {protocol: TCP, port: 8080}
+---
+# Prometheus (monitoring namespace) scrapes the backend's internal metrics
+# ports. Nothing else may reach them.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: metrics-ingress
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [api, worker, scheduler]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+          podSelector:
+            matchLabels: {app.kubernetes.io/name: prometheus}
+      ports:
+        - {protocol: TCP, port: 9090}
+        - {protocol: TCP, port: 9091}
+        - {protocol: TCP, port: 9092}

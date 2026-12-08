@@ -45,6 +45,8 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository" = "assertion.repository"
     "attribute.ref"        = "assertion.ref"
     "attribute.repo_ref"   = "assertion.repository + '@' + assertion.ref"
+    # e.g. "owner/repo/.github/workflows/release.yml@refs/heads/main"
+    "attribute.workflow" = "assertion.job_workflow_ref"
   }
   attribute_condition = "assertion.repository == '${var.github_repository}'"
   oidc {
@@ -61,7 +63,8 @@ resource "google_service_account" "github_release" {
 resource "google_service_account_iam_member" "github_release_wif" {
   service_account_id = google_service_account.github_release.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repo_ref/${var.github_repository}@refs/heads/main"
+  # Only release.yml on main, not every workflow that runs on main.
+  member = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow/${var.github_repository}/.github/workflows/release.yml@refs/heads/main"
 }
 
 resource "google_artifact_registry_repository_iam_member" "github_release" {
@@ -82,7 +85,8 @@ resource "google_service_account" "github_scan" {
 resource "google_service_account_iam_member" "github_scan_wif" {
   service_account_id = google_service_account.github_scan.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repo_ref/${var.github_repository}@refs/heads/main"
+  # Only security.yml on main.
+  member = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.workflow/${var.github_repository}/.github/workflows/security.yml@refs/heads/main"
 }
 
 resource "google_artifact_registry_repository_iam_member" "github_scan" {

@@ -4,3 +4,8 @@ resources:
   - external-secrets.yaml
   - kyverno.yaml
   - policies.yaml
+  - monitoring-config.yaml
+  - monitoring.yaml
+  - loki.yaml
+  - alloy.yaml
+  - falco.yaml

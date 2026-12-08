@@ -14,6 +14,7 @@ resources:
   - web.yaml
   - scaling.yaml
   - network-policies.yaml
+  - monitoring.yaml
   - gateway.yaml
 # Non-secret configuration: only variables the code reads
 # (backend/internal/platform/config). Generated, so a change rolls the pods.

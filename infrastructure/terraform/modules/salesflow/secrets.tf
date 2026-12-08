@@ -13,6 +13,7 @@ locals {
     "salesflow-meta-webhook-verify-token" = ["external-secrets"]
     "salesflow-storage-hmac-access-id"    = ["external-secrets"]
     "salesflow-storage-hmac-secret"       = ["external-secrets"]
+    "salesflow-grafana-admin-password"    = ["external-secrets"] # monitoring namespace
   }
 }
 

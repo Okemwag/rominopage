@@ -118,12 +118,24 @@ Done in the hardening pass (migration 00014):
 | Epic | Deliverable | Proof | Status |
 | --- | --- | --- | --- |
 | E36 | Hardened images (distroless backend, digest-pinned bases), GKE manifests (Kustomize, restricted PSS, default-deny NetworkPolicies, Cloud SQL proxy sidecars, Gateway + Cloud Armor), Kyverno admission (registry, digest, signature, read-only FS, limits), Argo CD per cluster, Terraform (VPC, GKE, Cloud SQL, GCS, Artifact Registry, Secret Manager, WIF, KMS, Cloud Armor, monitoring), Ansible (DB bootstrap Job, Argo CD bootstrap, hardened SonarQube VM), CI gates (gitleaks, Trivy fs/IaC/image, Semgrep, CodeQL, hadolint, actionlint, kubeconform, ansible-lint, SonarQube), signed releases with SBOM and provenance, GitOps promotion, runbooks; skills `devsecops` and family | `make sec images platform` locally (Docker only); dependencies upgraded to a clean Trivy report | Implemented, validated locally; not yet applied to a Google Cloud project, CI not yet run |
+| E37 | Observability and runtime security (ADR 0010): Prometheus metrics in api/worker/scheduler (internal ports), kube-prometheus-stack (Prometheus, Alertmanager email, Grafana), Loki on GCS, Alloy, app alert rules and dashboard as code, local stack (`make observability`); Falco with SalesFlow rules; pre-commit hook; licence gate; Terraform policy as code (OPA/conftest); diff-aware PR scans + nightly deep scan; threat model, `SECURITY.md`, CODEOWNERS, PR template, security champions | `go test ./internal/platform/metrics`; local stack: all three targets up in Prometheus, labelled logs in Loki, dashboard rendered with live data; `conftest verify` 7/7 and negative test; Falco rules validated by Falco 0.45.2; charts rendered, kubeconform 129/129, Trivy config clean | Implemented, validated locally; not yet running in a cluster |
 
 E36 follow-ups:
 - First apply in real projects (runbook `docs/runbooks/bootstrap.md`); until then nothing has run against GKE, Cloud SQL or Argo CD.
 - **Dispatcher role on Cloud SQL:** verify `CREATE ROLE ... BYPASSRLS` works for `cloudsqlsuperuser`. If it doesn't, write the migration giving `salesflow_dispatcher` explicit RLS policies instead (ADR 0009, Consequences).
 - Domains: replace the `example.com` placeholders in the overlays and `terraform.tfvars`.
-- Cloud Armor WAF runs in preview: tune on staging traffic, then set `waf_enforce = true`.
+- Cloud Armor: SQLi, LFI, RFI, RCE and method enforcement already block; tune XSS, scanner, protocol and session rules on staging traffic, then set `waf_enforce = true`.
+- GitHub setup the code now expects: the `salesflow-release` GitHub App as the ruleset's only bypass actor (`RELEASE_APP_ID`, `RELEASE_APP_PRIVATE_KEY` in `staging`), and a `production-scan` environment (`docs/runbooks/bootstrap.md`).
+- Missing app settings in the manifests: `META_APP_ID`, `META_WHATSAPP_CONFIG_ID`, `EMAIL_FROM` (Meta calls fail and email sends from Resend's sandbox until set).
+- Argo CD SSO groups: Dex's Google connector sends no groups without a Workspace service account, so `salesflow-deployers` never matches; map users by email or configure groups.
+- SonarQube VM: set the admin password from Ansible Vault, `sonar.forceAuthentication=true`, and move it to its own subnet with egress blocked.
+- Immutable registry tags vs cosign signature tags: re-running a release's `build` fails at re-signing; document or exclude signature tags.
+
+E37 follow-ups:
+- Alertmanager: replace `alerts@example.invalid` (sender and recipient) with a verified Resend domain address.
+- Bump the Helm chart versions in `infrastructure/argocd/platform` monthly (Dependabot doesn't track them).
+- Decide whether to drop `WORKLOADS` from GKE logging once Loki is trusted (logs are stored twice).
+- Grafana SSO (Google) instead of the break-glass admin, once Argo CD SSO is settled.
 - Web unit-test coverage is about 4%, so the SonarQube new-code coverage condition will block untested UI changes. Raise coverage or set the threshold deliberately.
 - Live-updates streams go browser → web → api; the web route's 3600 s backend timeout bounds an SSE connection, and the client reconnects.
 - Optional: Binary Authorization or GKE Security Posture "enterprise", VPC Service Controls around Secret Manager/Cloud SQL, a self-hosted runner in the VPC so SonarQube can be private.

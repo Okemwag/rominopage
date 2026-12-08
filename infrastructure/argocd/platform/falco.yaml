@@ -1,0 +1,104 @@
+# Falco: runtime threat detection from kernel events (modern eBPF, works on
+# GKE's Container-Optimized OS). It needs host access, so it runs alone in
+# the privileged "falco" namespace; nothing else is allowed there.
+# Alerts go through Falcosidekick to Alertmanager (email, like every other
+# alert) and to Loki (searchable in Grafana: {namespace="falco"}).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: falco
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: platform
+  source:
+    repoURL: https://falcosecurity.github.io/charts
+    chart: falco
+    targetRevision: 9.2.2
+    helm:
+      releaseName: falco
+      valuesObject:
+        driver:
+          kind: modern_ebpf
+        collectors:
+          kubernetes: {enabled: true}
+        k8s-metacollector:
+          containerSecurityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+        tty: false
+        resources:
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {memory: 1Gi}
+        falco:
+          json_output: true
+          priority: notice
+          rules_files:
+            - /etc/falco/falco_rules.yaml
+            - /etc/falco/rules.d
+        falcosidekick:
+          enabled: true
+          replicaCount: 2
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          config:
+            alertmanager:
+              hostport: http://monitoring-alertmanager.monitoring.svc:9093
+              minimumpriority: warning
+            loki:
+              hostport: http://loki.monitoring.svc:3100
+              minimumpriority: notice
+        # SalesFlow-specific rules. The backend images are distroless (no
+        # shell), and the app only talks to Cloud SQL (3307), HTTPS (443)
+        # and DNS, so anything else from the salesflow namespace is suspect.
+        customRules:
+          salesflow-rules.yaml: |-
+            - list: salesflow_allowed_ports
+              items: [443, 3307, 53, 8080, 988, 80]
+
+            - macro: salesflow_container
+              condition: (container and k8s.ns.name = "salesflow")
+
+            - rule: Process spawned in SalesFlow container
+              desc: >
+                SalesFlow images contain only the app binaries; any other
+                process (a shell, a downloaded tool) means compromise or
+                someone exec-ing into production.
+              condition: >
+                spawned_process and salesflow_container and
+                not proc.name in (api, worker, scheduler, migrate, cloud-sql-proxy, node, next-server)
+              output: >
+                Unexpected process in SalesFlow container
+                (proc=%proc.cmdline parent=%proc.pname user=%user.name
+                pod=%k8s.pod.name container=%container.name image=%container.image.repository)
+              priority: CRITICAL
+              tags: [salesflow, mitre_execution]
+
+            - rule: Unexpected outbound connection from SalesFlow
+              desc: >
+                The app connects only to Cloud SQL, HTTPS APIs, DNS and the
+                metadata server. Other destinations suggest exfiltration or
+                a server-side request forgery.
+              condition: >
+                outbound and salesflow_container and
+                not fd.sport in (salesflow_allowed_ports) and
+                not fd.sport in (9090, 9091, 9092, 3000)
+              output: >
+                Unexpected outbound connection from SalesFlow
+                (connection=%fd.name port=%fd.sport proc=%proc.name
+                pod=%k8s.pod.name image=%container.image.repository)
+              priority: WARNING
+              tags: [salesflow, mitre_exfiltration]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: falco
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: privileged
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]

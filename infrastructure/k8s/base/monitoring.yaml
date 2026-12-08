@@ -1,0 +1,77 @@
+# Prometheus (kube-prometheus-stack in the monitoring namespace) scrapes the
+# internal /metrics listeners. They are never exposed through the Gateway.
+# Alert rules for the app live here too, next to what they measure.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: salesflow-backend
+  annotations:
+    # The CRD comes from the platform's monitoring app.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  selector:
+    matchExpressions:
+      - {key: app.kubernetes.io/component, operator: In, values: [api, worker, scheduler]}
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      relabelings:
+        - {sourceLabels: [__meta_kubernetes_pod_label_app_kubernetes_io_component], targetLabel: component}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: salesflow
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  groups:
+    - name: salesflow.slo
+      rules:
+        - record: salesflow:http_requests:rate5m
+          expr: sum by (route, status) (rate(salesflow_http_requests_total[5m]))
+        - alert: SalesflowApiHighErrorRate
+          # More than 2% of API requests failing with 5xx for 10 minutes.
+          expr: |
+            sum(rate(salesflow_http_requests_total{status=~"5.."}[5m]))
+              / clamp_min(sum(rate(salesflow_http_requests_total[5m])), 1e-9) > 0.02
+          for: 10m
+          labels: {severity: page}
+          annotations:
+            summary: API 5xx rate above 2%
+            runbook_url: https://github.com/Okemwag/rominopage/blob/main/docs/runbooks/incident.md
+        - alert: SalesflowApiSlow
+          # p95 latency above 1s, excluding the long-lived event stream.
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(salesflow_http_request_duration_seconds_bucket{route!~".*/events"}[5m]))) > 1
+          for: 15m
+          labels: {severity: ticket}
+          annotations:
+            summary: API p95 latency above 1s
+        - alert: SalesflowOutboxStuck
+          # Events older than 5 minutes not dispatched: integrations and
+          # live updates are delayed.
+          expr: max(salesflow_outbox_oldest_pending_seconds) > 300
+          for: 5m
+          labels: {severity: page}
+          annotations:
+            summary: Outbox dispatch is stuck (oldest pending event > 5 min)
+        - alert: SalesflowJobsBacklog
+          expr: sum by (queue) (salesflow_jobs{state=~"available|retryable"}) > 1000
+          for: 15m
+          labels: {severity: ticket}
+          annotations:
+            summary: River queue {{ $labels.queue }} backlog above 1000
+        - alert: SalesflowDbPoolSaturated
+          expr: |
+            max by (component) (salesflow_db_pool_connections_acquired / salesflow_db_pool_connections_max) > 0.9
+          for: 10m
+          labels: {severity: ticket}
+          annotations:
+            summary: "{{ $labels.component }} database pool above 90%"
+        - alert: SalesflowTargetDown
+          expr: up{job=~".*salesflow-backend.*"} == 0
+          for: 5m
+          labels: {severity: page}
+          annotations:
+            summary: Prometheus can't scrape {{ $labels.component }}

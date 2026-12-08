@@ -59,13 +59,16 @@ The output lists the three roles and their `bypassrls` flag.
 
 ## 5. GitHub
 In repository settings:
-- Environments `staging` and `production`. Production gets required reviewers and deploys only from `main`.
-- Variables per environment, from the Terraform outputs: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_RELEASE_SERVICE_ACCOUNT`, `GCP_SCAN_SERVICE_ACCOUNT`.
+- Environments, all limited to `main`:
+  - `staging`: the staging Terraform outputs, plus `RELEASE_APP_ID` (variable) and `RELEASE_APP_PRIVATE_KEY` (secret) of the `salesflow-release` GitHub App.
+  - `production`: required reviewers; production's Terraform outputs.
+  - `production-scan`: no reviewers; only `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_SCAN_SERVICE_ACCOUNT` from production (read-only nightly rescan).
+- Variables per environment, from the Terraform outputs: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_RELEASE_SERVICE_ACCOUNT`, `GCP_SCAN_SERVICE_ACCOUNT`. Each service account accepts only its own workflow file on `main` (`attribute.workflow` in iam.tf).
 - Repository variables: `SONAR_HOST_URL` and `STAGING_APP_URL`. Repository secret: `SONAR_TOKEN`.
 - Branch protection on `main`:
   - Required checks: backend, web, contracts, security, platform, sonarqube, images.
   - Linear history.
-  - Allow the GitHub Actions bot to push, for staging deploy commits only.
+  - Bypass actor: only the `salesflow-release` GitHub App (Contents: read and write), for staging deploy commits. Never the GitHub Actions bot or a role (docs/runbooks/release.md).
 - Secret scanning with push protection, Dependabot alerts and security updates, and private vulnerability reporting.
 
 ## 6. Argo CD and the platform

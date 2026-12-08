@@ -7,15 +7,23 @@ description: How SalesFlow scans code, dependencies, secrets, containers and inf
 
 | Layer | Tool | Config | Gate |
 | --- | --- | --- | --- |
-| Secrets | gitleaks | `.gitleaks.toml` | any finding |
+| Secrets (before commit) | `.githooks/pre-commit` (`make hooks`): gitleaks on the staged diff, env/key files blocked | `.gitleaks.toml` | blocks the commit |
+| Secrets | gitleaks (PR: its commits; `main` and nightly: all history) | `.gitleaks.toml` | any finding |
+| Licences | Trivy `--scanners license` (Go module cache, `node_modules`) | `.trivyignore.yaml` `licenses:` (by package `purls`, with expiry) | HIGH/CRITICAL class (GPL, AGPL, LGPL, SSPL…) |
+| Terraform policy | OPA/conftest (`infrastructure/policies/terraform`, with `conftest verify` unit tests) | Rego | any `deny` |
 | Go dependencies | govulncheck | — | any reachable vuln |
 | All dependencies, secrets, IaC (Dockerfile, k8s, Terraform, Actions) | Trivy `fs` + `config` | `trivy.yaml`, `.trivyignore.yaml` | CRITICAL/HIGH with fix; misconfig HIGH+ |
 | Images | Trivy `image` | same | CRITICAL/HIGH with fix |
-| SAST | Semgrep (`p/golang`, `p/typescript`, `p/react`, `p/nextjs`, `p/secrets`, `p/owasp-top-ten`) and CodeQL | `.semgrep.yml` for project rules | ERROR severity |
+| SAST | Semgrep (`p/golang`, `p/typescript`, `p/react`, `p/nextjs`, `p/secrets`, `p/owasp-top-ten`; PRs diff-aware with `--baseline-commit`; nightly adds `p/security-audit`) and CodeQL | `.semgrep.yml` for project rules | ERROR severity (new findings on PRs) |
 | Code quality + security hotspots | SonarQube | `sonar-project.properties` | quality gate |
 | Dockerfiles | hadolint | `.hadolint.yaml` | warning+ |
 | Running app | OWASP ZAP baseline (staging, nightly) | `.zap/rules.tsv` | FAIL rules |
 | Runtime admission | Kyverno | `infrastructure/k8s/policies` | Enforce |
+| Runtime behaviour | Falco (eBPF) | `infrastructure/argocd/platform/falco.yaml` | alerts (CRITICAL pages) |
+
+**Speed budget:** PR checks should finish in a few minutes. Anything slow (full history, broad rulesets, MEDIUM findings) belongs in the nightly `deep-scan` job of `security.yml`, which reports to code scanning.
+
+**Third-party charts** (Prometheus, Loki, Alloy, Falco) are rendered and scanned in `make k8s-validate`. Fix findings through chart values first; suppress only what the tool inherently needs (Falco's privileges, the Prometheus operator's RBAC), scoped by `paths` to that chart.
 
 ## SonarQube
 - Server: self-hosted SonarQube Community on a hardened Compute Engine VM (Ansible role `sonarqube`) or SonarQube Cloud — the CI step only needs `SONAR_HOST_URL` (variable) and `SONAR_TOKEN` (secret). Locally: `docker compose -f infrastructure/sonarqube/compose.yaml up -d` then `make sonar`.

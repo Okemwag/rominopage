@@ -46,6 +46,8 @@ type Options struct {
 	RateLimitPerSec   float64
 	RateLimitBurst    int
 	TrustProxyHeaders bool
+	// Metrics records request metrics (internal/platform/metrics); optional.
+	Metrics func(http.Handler) http.Handler
 
 	// SessionCookie is the name of the browser session cookie (CSRF check).
 	SessionCookie string
@@ -70,6 +72,9 @@ func NewRouter(opts Options) http.Handler {
 		// Only behind Google's load balancer (or the web proxy, which forwards
 		// its last two entries); otherwise clients choose their rate-limit key.
 		router.Use(clientIP)
+	}
+	if opts.Metrics != nil {
+		router.Use(opts.Metrics)
 	}
 	router.Use(chimw.RequestID, mw.EchoRequestID, requestinfo.Middleware, mw.Recover(opts.Log), mw.AccessLog(opts.Log), mw.SecurityHeaders)
 	router.NotFound(notFound)

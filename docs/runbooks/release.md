@@ -25,5 +25,8 @@
 - **Kyverno denied the rollout:** an image isn't signed by the release workflow on `main`, or isn't a digest. Fix the pipeline, not the policy.
 - **Migration Job failed:** the sync stops before any app pod changes. Read the Job logs (`kubectl -n salesflow logs job/migrate -c migrate`), fix forward with a new migration, and release again.
 
-## Branch protection note
-The release bot pushes the staging deploy commit to `main`, so the protection rule must allow the GitHub Actions bot to push. The commit changes only `overlays/staging/kustomization.yaml`, and the release workflow ignores that path, so it never loops.
+## Branch protection and the release app
+- Release runs only after **CI** succeeds on a push to `main` (`workflow_run`), and builds the exact commit CI tested.
+- `main` is protected by a ruleset (PR review, required CI checks). The **only** bypass actor is the `salesflow-release` GitHub App. Its private key is the `RELEASE_APP_PRIVATE_KEY` secret of the `staging` environment (app ID in the `RELEASE_APP_ID` variable), and that environment is limited to `main`. `GITHUB_TOKEN` stays read-only, so another workflow can't push to `main`.
+- The app needs only *Contents: read and write* on this repository.
+- Deploy commits (`deploy(staging): <sha>`) touch only `overlays/staging/kustomization.yaml`. CI runs on them, but Release skips them, so there's no loop.

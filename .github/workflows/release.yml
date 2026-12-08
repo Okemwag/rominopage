@@ -4,13 +4,14 @@ name: Release
 # staging overlay (Argo CD syncs). `promote` (manual, production approval)
 # copies the signed images to production's registry and opens the PR that
 # moves the production overlay. See the gitops-argocd and supply-chain skills.
+#
+# Runs only after CI has passed on a push to main, and builds exactly the
+# commit CI tested (SOURCE_SHA), never whatever main is by then.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
-      - "infrastructure/k8s/overlays/**" # the deploy commits themselves
   workflow_dispatch:
     inputs:
       promote:
@@ -29,11 +30,22 @@ env:
   REGION: africa-south1
   STAGING_REPO: africa-south1-docker.pkg.dev/salesflow-staging/salesflow
   PRODUCTION_REPO: africa-south1-docker.pkg.dev/salesflow-production/salesflow
-  TRIVY_IMAGE: aquasec/trivy:0.77.0
+  TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  # The commit CI passed (workflow_run) or the dispatching commit.
+  SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
   build:
-    if: ${{ !inputs.promote }}
+    # Only a green CI run on a push to main in this repository: workflow_run's
+    # branch filter alone also matches a fork's branch named "main". The
+    # deploy commits this workflow writes (overlays only) don't rebuild.
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' && !inputs.promote ||
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          !startsWith(github.event.workflow_run.head_commit.message, 'deploy(staging):') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging
@@ -50,6 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
       - id: gcp
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
@@ -67,7 +80,7 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.STAGING_REPO }}/${{ matrix.image }}
-          tags: type=sha,format=long
+          tags: type=raw,value=sha-${{ env.SOURCE_SHA }}
           labels: |
             org.opencontainers.image.title=salesflow-${{ matrix.image }}
             org.opencontainers.image.licenses=Proprietary
@@ -116,20 +129,31 @@ jobs:
     timeout-minutes: 10
     environment: staging
     permissions:
-      contents: write # commits the new digests (main allows this bot; see docs/runbooks/release.md)
+      contents: read # the push uses the release GitHub App's token, not GITHUB_TOKEN
     steps:
+      # Only this GitHub App may bypass main's ruleset; its key is a secret of
+      # the staging environment, which only main can use. GITHUB_TOKEN stays
+      # read-only, so no other workflow can push to main.
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          token: ${{ steps.app.outputs.token }}
       - name: Point the staging overlay at the new digests
         env:
           BACKEND: ${{ env.STAGING_REPO }}/backend@${{ needs.build.outputs.backend }}
           WEB: ${{ env.STAGING_REPO }}/web@${{ needs.build.outputs.web }}
         run: |
           docker run --rm -u "$(id -u)" -v "$PWD/infrastructure/k8s:/k8s" -w /k8s/overlays/staging \
-            registry.k8s.io/kustomize/kustomize:v5.7.1 edit set image "salesflow-backend=$BACKEND" "salesflow-web=$WEB"
+            registry.k8s.io/kustomize/kustomize:v5.7.1@sha256:937e7832dc0b09288b1398399dadb97382a27bbc35bee8fdcac47c7de4fff14d edit set image "salesflow-backend=$BACKEND" "salesflow-web=$WEB"
           git config user.name "salesflow-release[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "salesflow-release[bot]@users.noreply.github.com"
           git add infrastructure/k8s/overlays/staging/kustomization.yaml
-          git commit -m "deploy(staging): ${GITHUB_SHA::12}"
+          git commit -m "deploy(staging): ${SOURCE_SHA::12}"
           # main may have moved while the images built.
           git pull --rebase origin main
           git push origin HEAD:main
@@ -150,7 +174,7 @@ jobs:
       - name: Read the digests running in staging
         id: staging
         run: |
-          docker run --rm -v "$PWD/infrastructure/k8s:/k8s:ro" registry.k8s.io/kustomize/kustomize:v5.7.1 \
+          docker run --rm -v "$PWD/infrastructure/k8s:/k8s:ro" registry.k8s.io/kustomize/kustomize:v5.7.1@sha256:937e7832dc0b09288b1398399dadb97382a27bbc35bee8fdcac47c7de4fff14d \
             build /k8s/overlays/staging > staging.yaml
           for name in backend web; do
             digest=$(grep -oE "/salesflow/$name@sha256:[0-9a-f]{64}" staging.yaml | head -1 | cut -d@ -f2)
@@ -179,7 +203,7 @@ jobs:
             name=${pair%%=*}; digest=${pair#*=}
             cosign verify "$STAGING_REPO/$name@$digest" \
               --certificate-identity "$IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
-            cosign copy --force "$STAGING_REPO/$name@$digest" "$PRODUCTION_REPO/$name:${GITHUB_SHA}"
+            cosign copy --force "$STAGING_REPO/$name@$digest" "$PRODUCTION_REPO/$name:sha-${GITHUB_SHA}"
           done
       - name: Point the production overlay at the same digests
         env:
@@ -187,7 +211,7 @@ jobs:
           WEB: ${{ env.PRODUCTION_REPO }}/web@${{ steps.staging.outputs.web }}
         run: |
           docker run --rm -u "$(id -u)" -v "$PWD/infrastructure/k8s:/k8s" -w /k8s/overlays/production \
-            registry.k8s.io/kustomize/kustomize:v5.7.1 edit set image "salesflow-backend=$BACKEND" "salesflow-web=$WEB"
+            registry.k8s.io/kustomize/kustomize:v5.7.1@sha256:937e7832dc0b09288b1398399dadb97382a27bbc35bee8fdcac47c7de4fff14d edit set image "salesflow-backend=$BACKEND" "salesflow-web=$WEB"
       - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           branch: promote/production

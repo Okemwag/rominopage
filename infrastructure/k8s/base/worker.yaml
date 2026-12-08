@@ -67,6 +67,8 @@ spec:
         - name: worker
           image: salesflow-backend
           command: ["/app/worker"]
+          ports:
+            - {name: metrics, containerPort: 9091}
           envFrom:
             - configMapRef: {name: backend-config}
             - secretRef: {name: app-env}
