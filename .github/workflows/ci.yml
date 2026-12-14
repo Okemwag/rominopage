@@ -207,7 +207,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo "$TRIVY_IMAGE" fs --config trivy.yaml --ignorefile .trivyignore.yaml \
             --exit-code 0 --format sarif --output trivy-fs.sarif .
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always() && hashFiles('trivy-fs.sarif') != ''
         with:
           sarif_file: trivy-fs.sarif
@@ -233,7 +233,7 @@ jobs:
           }
           semgrep --sarif --output semgrep.sarif
           semgrep --quiet --severity ERROR --error
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always() && hashFiles('semgrep.sarif') != ''
         with:
           sarif_file: semgrep.sarif
@@ -320,7 +320,7 @@ jobs:
             --ignorefile .trivyignore.yaml --scanners vuln,secret --ignore-unfixed --severity CRITICAL --exit-code 1 --quiet salesflow-${{ matrix.image }}:ci
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE" image \
             --ignorefile .trivyignore.yaml --scanners vuln,secret --ignore-unfixed --severity HIGH --exit-code "$TRIVY_HIGH_EXIT" --quiet salesflow-${{ matrix.image }}:ci
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always() && hashFiles('trivy-image.sarif') != ''
         with:
           sarif_file: trivy-image.sarif
