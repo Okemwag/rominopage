@@ -212,7 +212,7 @@ jobs:
         run: |
           docker run --rm -u "$(id -u)" -v "$PWD/infrastructure/k8s:/k8s" -w /k8s/overlays/production \
             registry.k8s.io/kustomize/kustomize:v5.7.1@sha256:937e7832dc0b09288b1398399dadb97382a27bbc35bee8fdcac47c7de4fff14d edit set image "salesflow-backend=$BACKEND" "salesflow-web=$WEB"
-      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           branch: promote/production
           title: "deploy(production): promote staging digests"
